@@ -634,7 +634,8 @@ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler, fed
 			grpcServer.ServeHTTP(w, r)
 
 		// WebSocket proxy for Management gRPC
-		case r.URL.Path == wsproxy.ProxyPath+wsproxy.ManagementComponent:
+		case r.URL.Path == wsproxy.ProxyPath+wsproxy.ManagementComponent,
+			r.URL.Path == wsproxy.ProxyPath+wsproxy.FlowComponent:
 			wsProxy.Handler().ServeHTTP(w, r)
 
 		// WebSocket proxy for Signal gRPC

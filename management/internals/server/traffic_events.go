@@ -1,0 +1,59 @@
+package server
+
+import (
+	"context"
+
+	log "github.com/sirupsen/logrus"
+
+	"github.com/netbirdio/netbird/management/internals/modules/trafficevents"
+	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
+	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/netbirdio/netbird/management/server/store"
+)
+
+type lazyPeerGroups struct {
+	s *BaseServer
+}
+
+func (l lazyPeerGroups) GetPeerGroupIDs(ctx context.Context, accountID, peerID string) ([]string, error) {
+	return l.s.GroupsManager().GetPeerGroupIDs(ctx, accountID, peerID)
+}
+
+// TrafficEvents returns the traffic events module, created once.
+func (s *BaseServer) TrafficEvents() *trafficevents.Module {
+	return Create(s, func() *trafficevents.Module {
+		m, err := trafficevents.New(
+			trafficevents.Config{URL: s.Config.TrafficEvents.URL, StoreEncryptionKey: s.Config.DataStoreEncryptionKey},
+			s.Store(), s.EventStore(), lazyPeerGroups{s: s}, s.PermissionsManager(),
+		)
+		if err != nil {
+			log.Fatalf("failed to create traffic events module: %v", err)
+		}
+		nbgrpc.SetFlowConfigProvider(m.Flow)
+		m.Settings.OnChange(func(accountID string) { go s.pushTrafficEventsConfig(accountID) })
+		m.Start(context.Background())
+		return m
+	})
+}
+
+type netbirdConfigPusher interface {
+	PushNetbirdConfig(ctx context.Context, accountID string, peer *nbpeer.Peer)
+}
+
+// pushTrafficEventsConfig sends the account's connected peers their new traffic events
+// config. Network map updates carry no NetbirdConfig, so they would not.
+func (s *BaseServer) pushTrafficEventsConfig(accountID string) {
+	pusher, ok := s.SecretsManager().(netbirdConfigPusher)
+	if !ok {
+		return
+	}
+	ctx := context.Background()
+	peers, err := s.Store().GetAccountPeers(ctx, store.LockingStrengthNone, accountID, "", "", "")
+	if err != nil {
+		log.Warnf("traffic events: failed to load peers to push the new config: %v", err)
+		return
+	}
+	for _, p := range peers {
+		pusher.PushNetbirdConfig(ctx, accountID, p)
+	}
+}

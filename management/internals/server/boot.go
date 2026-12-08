@@ -218,6 +218,12 @@ func (s *BaseServer) APIHandler() http.Handler {
 		return apiRouter
 	})
 
+	_ = CreateNamed(s, "http_traffic_events", func() http.Handler {
+		apiRouter := s.ApiRouter()
+		s.TrafficEvents().RegisterHTTP(apiRouter)
+		return apiRouter
+	})
+
 	// A block of its own: a server embedding BaseServer may build the v0 API above itself.
 	_ = CreateNamed(s, "http_mcp", func() http.Handler {
 		apiRouter := s.ApiRouter()
@@ -329,6 +335,8 @@ func (s *BaseServer) GRPCServer() *grpc.Server {
 
 		// Register services contributed by external modules via the extension seam.
 		registerExtensions(gRPCAPIHandler, s.grpcExtensions)
+
+		s.TrafficEvents().RegisterGRPC(gRPCAPIHandler)
 
 		return gRPCAPIHandler
 	})

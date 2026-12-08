@@ -327,6 +327,19 @@ const (
 	// CloudRoleValidationFailed indicates that a cloud role's federated-identity trust relationship failed validation
 	CloudRoleValidationFailed Activity = 10159
 
+	// TrafficEventsEnabled indicates that a user enabled traffic events for the account
+	TrafficEventsEnabled Activity = 10200
+	// TrafficEventsDisabled indicates that a user disabled traffic events for the account
+	TrafficEventsDisabled Activity = 10201
+	// TrafficEventsGroupAdded indicates that a user limited traffic events to one more group
+	TrafficEventsGroupAdded Activity = 10202
+	// TrafficEventsGroupRemoved indicates that a user removed a group traffic events were limited to
+	TrafficEventsGroupRemoved Activity = 10203
+	// TrafficEventsCountersEnabled indicates that a user enabled packet and byte counters in traffic events
+	TrafficEventsCountersEnabled Activity = 10204
+	// TrafficEventsCountersDisabled indicates that a user disabled packet and byte counters in traffic events
+	TrafficEventsCountersDisabled Activity = 10205
+
 	// AccountPQMLKEMModeUpdated indicates that a user changed the minimum ML-KEM post-quantum mode of the account
 	AccountPQMLKEMModeUpdated Activity = 149
 
@@ -512,10 +525,17 @@ var activityMap = map[Activity]Code{
 	CloudRoleDeleted:             {"Cloud role deleted", "cloud_role.delete"},
 	CloudRoleValidationSucceeded: {"Cloud role validation succeeded", "cloud_role.validate.success"},
 	CloudRoleValidationFailed:    {"Cloud role validation failed", "cloud_role.validate.failure"},
-	CloudCredentialRequested:     {"Cloud credentials requested", "cloud_credentials.request"},
-	CloudAccessAllowed:           {"Cloud access allowed", "cloud_credentials.allow"},
-	CloudAccessDenied:            {"Cloud access denied", "cloud_credentials.deny"},
-	CloudCredentialsIssued:       {"Cloud credentials issued", "cloud_credentials.issue"},
+
+	TrafficEventsEnabled:          {"Traffic events enabled", "account.settings.extra.flow.enable"},
+	TrafficEventsDisabled:         {"Traffic events disabled", "account.settings.extra.flow.disable"},
+	TrafficEventsGroupAdded:       {"Traffic events group added", "account.settings.extra.flow.group.add"},
+	TrafficEventsGroupRemoved:     {"Traffic events group removed", "account.settings.extra.flow.group.remove"},
+	TrafficEventsCountersEnabled:  {"Traffic events counters enabled", "account.settings.extra.flow.counters.enable"},
+	TrafficEventsCountersDisabled: {"Traffic events counters disabled", "account.settings.extra.flow.counters.disable"},
+	CloudCredentialRequested:      {"Cloud credentials requested", "cloud_credentials.request"},
+	CloudAccessAllowed:            {"Cloud access allowed", "cloud_credentials.allow"},
+	CloudAccessDenied:             {"Cloud access denied", "cloud_credentials.deny"},
+	CloudCredentialsIssued:        {"Cloud credentials issued", "cloud_credentials.issue"},
 
 	AccountMetricsPushEnabled:                     {"Account metrics push enabled", "account.setting.metrics.push.enable"},
 	AccountMetricsPushDisabled:                    {"Account metrics push disabled", "account.setting.metrics.push.disable"},

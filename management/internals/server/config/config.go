@@ -69,6 +69,9 @@ type Config struct {
 	// CloudFederation configures NetBird's OIDC issuer for cloud federation, separate from the embedded IdP.
 	CloudFederation CloudFederationConfig
 
+	// TrafficEvents configures where peers send traffic events.
+	TrafficEvents TrafficEventsConfig
+
 	HighestSupportedSyncMessageVersion *int
 
 	PerAccountHighestSupportedSyncMessageVersion map[string]int

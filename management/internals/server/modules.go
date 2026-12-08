@@ -8,8 +8,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/management-integrations/integrations"
-
 	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
 	"github.com/netbirdio/netbird/management/internals/modules/cloudaccess"
 	cloudaccesstypes "github.com/netbirdio/netbird/management/internals/modules/cloudaccess/types"
@@ -80,7 +78,7 @@ func (s *BaseServer) UsersManager() users.Manager {
 
 func (s *BaseServer) SettingsManager() settings.Manager {
 	return Create(s, func() settings.Manager {
-		extraSettingsManager := integrations.NewManager(s.EventStore())
+		extraSettingsManager := s.TrafficEvents().Settings
 
 		idpConfig := settings.IdpConfig{}
 		if s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled {

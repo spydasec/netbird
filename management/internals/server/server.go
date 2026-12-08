@@ -343,6 +343,7 @@ func (s *BaseServer) Stop() error {
 	}
 
 	s.IntegratedValidator().Stop(ctx)
+	s.TrafficEvents().Stop()
 	if s.GeoLocationManager() != nil {
 		_ = s.GeoLocationManager().Stop()
 	}
@@ -453,7 +454,8 @@ func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, ht
 		case request.ProtoMajor == 2 && (strings.HasPrefix(request.Header.Get("Content-Type"), "application/grpc") ||
 			strings.HasPrefix(request.Header.Get("Content-Type"), "application/grpc+proto")):
 			gRPCHandler.ServeHTTP(writer, request)
-		case request.URL.Path == wsproxy.ProxyPath+wsproxy.ManagementComponent:
+		case request.URL.Path == wsproxy.ProxyPath+wsproxy.ManagementComponent,
+			request.URL.Path == wsproxy.ProxyPath+wsproxy.FlowComponent:
 			wsProxy.Handler().ServeHTTP(writer, request)
 		case idpHandler != nil && strings.HasPrefix(request.URL.Path, "/oauth2"):
 			idpHandler.ServeHTTP(writer, request)

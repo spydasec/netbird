@@ -793,6 +793,9 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		PeerAuth: nbconfig.PeerAuth{
 			SigningKeyFile: c.Server.PeerAuth.SigningKeyFile,
 		},
+		TrafficEvents: nbconfig.TrafficEventsConfig{
+			URL: c.Server.ExposedAddress,
+		},
 	}, nil
 }
 

@@ -508,6 +508,9 @@ ${mcp_tools_line}
 # Peers syncing at the same time (default 1000)
 # NB_MAX_CONCURRENT_SYNCS=1000
 
+# Days traffic events are kept (default 30)
+# NB_TRAFFIC_EVENTS_RETENTION_DAYS=30
+
 # Timeout of calls to the identity provider (default 10s)
 # NB_IDP_TIMEOUT=10s${proxy_ports}
 EOF
