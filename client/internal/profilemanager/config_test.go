@@ -266,8 +266,6 @@ func TestUpdateConfigServerSSHAllowedNotSet(t *testing.T) {
 	}
 }
 
-func strPtr(v string) *string { return &v }
-
 func TestUpdateConfigSSHSessionRecorder(t *testing.T) {
 	t.Run("setting it alongside allow-server-ssh succeeds", func(t *testing.T) {
 		configPath := filepath.Join(t.TempDir(), "config.json")

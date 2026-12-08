@@ -301,30 +301,34 @@ const (
 	MCPClientSignedOut Activity = 147
 	// MCPSessionRevokedOnTokenReuse indicates that an MCP session was revoked because a refresh token or an authorization code was used twice
 	MCPSessionRevokedOnTokenReuse Activity = 148
+	// Fork-only codes live above 10000 so they never collide with upstream codes.
 	// CloudCredentialRequested indicates that a peer requested short-lived cloud credentials for a cloud role
-	CloudCredentialRequested Activity = 160
+	CloudCredentialRequested Activity = 10160
 	// CloudAccessAllowed indicates that NetBird policy authorized a peer's request for cloud credentials
-	CloudAccessAllowed Activity = 149
+	CloudAccessAllowed Activity = 10149
 	// CloudAccessDenied indicates that NetBird policy denied a peer's request for cloud credentials
-	CloudAccessDenied Activity = 150
+	CloudAccessDenied Activity = 10150
 	// CloudCredentialsIssued indicates that short-lived cloud credentials were issued to a peer following an allowed request
-	CloudCredentialsIssued Activity = 151
+	CloudCredentialsIssued Activity = 10151
 	// CloudAccessCreated indicates that a user created a cloud access connection
-	CloudAccessCreated Activity = 152
+	CloudAccessCreated Activity = 10152
 	// CloudAccessUpdated indicates that a user updated a cloud access connection
-	CloudAccessUpdated Activity = 153
+	CloudAccessUpdated Activity = 10153
 	// CloudAccessDeleted indicates that a user deleted a cloud access connection
-	CloudAccessDeleted Activity = 154
+	CloudAccessDeleted Activity = 10154
 	// CloudRoleCreated indicates that a user created a cloud role
-	CloudRoleCreated Activity = 155
+	CloudRoleCreated Activity = 10155
 	// CloudRoleUpdated indicates that a user updated a cloud role
-	CloudRoleUpdated Activity = 156
+	CloudRoleUpdated Activity = 10156
 	// CloudRoleDeleted indicates that a user deleted a cloud role
-	CloudRoleDeleted Activity = 157
+	CloudRoleDeleted Activity = 10157
 	// CloudRoleValidationSucceeded indicates that a cloud role's federated-identity trust relationship validated successfully
-	CloudRoleValidationSucceeded Activity = 158
+	CloudRoleValidationSucceeded Activity = 10158
 	// CloudRoleValidationFailed indicates that a cloud role's federated-identity trust relationship failed validation
-	CloudRoleValidationFailed Activity = 159
+	CloudRoleValidationFailed Activity = 10159
+
+	// AccountPQMLKEMModeUpdated indicates that a user changed the minimum ML-KEM post-quantum mode of the account
+	AccountPQMLKEMModeUpdated Activity = 149
 
 	AccountDeleted Activity = 99999
 )
@@ -526,6 +530,8 @@ var activityMap = map[Activity]Code{
 	MCPClientSignedIn:             {"MCP client signed in", "mcp.session.start"},
 	MCPClientSignedOut:            {"MCP client signed out", "mcp.session.revoke"},
 	MCPSessionRevokedOnTokenReuse: {"MCP session revoked after token reuse", "mcp.session.replay"},
+
+	AccountPQMLKEMModeUpdated: {"Account post-quantum ML-KEM mode updated", "account.setting.pq.mlkem.mode.update"},
 }
 
 // StringCode returns a string code of the activity

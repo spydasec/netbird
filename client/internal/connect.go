@@ -33,6 +33,7 @@ import (
 	"github.com/netbirdio/netbird/client/internal/listener"
 	"github.com/netbirdio/netbird/client/internal/metrics"
 	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/netbirdio/netbird/client/internal/pqkem"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/internal/statemanager"
 	"github.com/netbirdio/netbird/client/internal/stdnet"
@@ -708,6 +709,8 @@ func createEngineConfig(key wgtypes.Key, config *profilemanager.Config, peerConf
 		}
 	}
 
+	mlkemEnabled, mlkemStrict := config.MLKEMInEffect()
+
 	engineConf := &EngineConfig{
 		WgIfaceName:                   config.WgIface,
 		WgAddr:                        wgAddr,
@@ -733,6 +736,9 @@ func createEngineConfig(key wgtypes.Key, config *profilemanager.Config, peerConf
 		SSHSessionRecorder:            config.SSHSessionRecorder,
 		DisableRecorderBanner:         config.DisableRecorderBanner,
 		DNSRouteInterval:              config.DNSRouteInterval,
+		ForceRelay:                    config.ForceRelayInEffect(),
+		MLKEMEnabled:                  mlkemEnabled,
+		MLKEMStrict:                   mlkemStrict,
 
 		DisableClientRoutes: config.DisableClientRoutes,
 		DisableServerRoutes: config.DisableServerRoutes || config.BlockInbound,
@@ -744,6 +750,8 @@ func createEngineConfig(key wgtypes.Key, config *profilemanager.Config, peerConf
 		SyncMessageVersion:  config.SyncMessageVersion,
 
 		LazyConnection: lazyconn.ParseState(config.LazyConnection),
+
+		PQMLKEMFloor: pqFloorFromProto(peerConfig.GetPqMlkemMode()),
 
 		CertStore: certStoreConfig(config),
 
@@ -846,6 +854,10 @@ func loginToManagement(ctx context.Context, client mgm.Client, pubSSHKey []byte,
 		config.DisableSSHAuth,
 		config.RemoteJobsAllowed,
 	)
+	// The Management floor arrives with this login, so report the local mode; the engine
+	// reports the mode it runs once it starts.
+	local := pqkem.ModeOf(config.MLKEMInEffect())
+	sysInfo.SetPQMLKEM(local.Enabled(), local.Strict())
 	return client.Login(sysInfo, pubSSHKey, config.DNSLabels)
 }
 

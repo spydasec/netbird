@@ -223,7 +223,7 @@ message LoginRequest {
   optional bool disableAutoConnect = 14;
 
   optional bool serverSSHAllowed = 15;
-  optional bool allowBirdDrop = 46;
+  optional bool allowBirdDrop = 49;
 
   optional bool rosenpassPermissive = 16;
 
@@ -278,11 +278,22 @@ message LoginRequest {
 
   optional bool disableVNCApproval = 45;
 
+  // force_relay skips direct connections and always uses a relay. Absent
+  // leaves the stored value unchanged.
+  optional bool force_relay = 46;
+
+  // pqMlkemEnabled turns on the ML-KEM post-quantum PSK exchange and
+  // pqMlkemStrict blocks peer traffic until its key is established. Strict
+  // applies only while ML-KEM is enabled. Absent leaves the stored value
+  // unchanged.
+  optional bool pqMlkemEnabled = 47;
+  optional bool pqMlkemStrict = 48;
+
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 47;
+  optional string sshSessionRecorder = 50;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  optional bool disableRecorderBanner = 48;
+  optional bool disableRecorderBanner = 51;
 }
 
 message LoginResponse {
@@ -332,6 +343,31 @@ message StatusResponse{
   // Unset when the peer is not SSO-registered or login expiration is disabled.
   // The UI derives "warning active" from this value and its own clock.
   google.protobuf.Timestamp sessionExpiresAt = 4;
+  optional bool clientRoutesDisabled = 5;
+  RunningConfig runningConfig = 6;
+}
+
+message RunningConfig {
+  string interfaceName = 1;
+  int64 wireguardPort = 2;
+  int64 mtu = 3;
+  bool networkMonitor = 4;
+  bool disableDns = 5;
+  bool disableClientRoutes = 6;
+  bool disableServerRoutes = 7;
+  bool disableIpv6 = 8;
+  bool blockInbound = 9;
+  bool blockLanAccess = 10;
+  bool rosenpassEnabled = 11;
+  bool rosenpassPermissive = 12;
+  bool serverSSHAllowed = 13;
+  bool enableSSHRoot = 14;
+  bool enableSSHSFTP = 15;
+  bool enableSSHLocalPortForwarding = 16;
+  bool enableSSHRemotePortForwarding = 17;
+  bool disableSSHAuth = 18;
+  bool serverVNCAllowed = 19;
+  bool disableVNCApproval = 20;
 }
 
 message DownRequest {}
@@ -410,10 +446,10 @@ message GetConfigResponse {
   bool disableVNCApproval = 31;
 
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  string sshSessionRecorder = 32;
+  string sshSessionRecorder = 35;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  bool disableRecorderBanner = 33;
+  bool disableRecorderBanner = 36;
 
   // mDMManagedFields lists the names of configuration keys whose value is
   // currently enforced by an MDM policy. Names match mdm.Key* constants
@@ -421,6 +457,14 @@ message GetConfigResponse {
   // render the corresponding inputs as read-only and display a "managed
   // by MDM" indicator.
   repeated string mDMManagedFields = 28;
+
+  bool force_relay = 32;
+
+  // pqMlkemEnabled and pqMlkemStrict are the stored profile values, after any
+  // MDM override. The NB_ENABLE_PQ_MLKEM and NB_PQ_MLKEM_STRICT environment
+  // variables of the daemon are not reflected here.
+  bool pqMlkemEnabled = 33;
+  bool pqMlkemStrict = 34;
 }
 
 // PeerState contains the latest state of a peer
@@ -457,6 +501,8 @@ message LocalPeerState {
   repeated string networks = 7;
   string ipv6 = 8;
   int32 wgPort = 9;
+  bool mlkemEnabled = 10;
+  bool mlkemStrict = 11;
 }
 
 // SignalState contains the latest state of a signal connection
@@ -811,7 +857,7 @@ message SetConfigRequest {
   optional bool disableAutoConnect = 9;
 
   optional bool serverSSHAllowed = 10;
-  optional bool allowBirdDrop = 41;
+  optional bool allowBirdDrop = 44;
 
   optional bool rosenpassPermissive = 11;
 
@@ -862,11 +908,22 @@ message SetConfigRequest {
 
   optional bool disableVNCApproval = 40;
 
+  // force_relay skips direct connections and always uses a relay. Absent
+  // leaves the stored value unchanged.
+  optional bool force_relay = 41;
+
+  // pqMlkemEnabled turns on the ML-KEM post-quantum PSK exchange and
+  // pqMlkemStrict blocks peer traffic until its key is established. Strict
+  // applies only while ML-KEM is enabled. Absent leaves the stored value
+  // unchanged.
+  optional bool pqMlkemEnabled = 42;
+  optional bool pqMlkemStrict = 43;
+
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 42;
+  optional string sshSessionRecorder = 45;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  optional bool disableRecorderBanner = 43;
+  optional bool disableRecorderBanner = 46;
 }
 
 message SetConfigResponse{}

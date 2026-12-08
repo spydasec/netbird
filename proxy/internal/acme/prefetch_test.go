@@ -25,7 +25,7 @@ type recordingNotifier struct {
 	calls []string
 }
 
-func (n *recordingNotifier) NotifyCertificateIssued(_ context.Context, _ types.AccountID, serviceID types.ServiceID, domain string) error {
+func (n *recordingNotifier) NotifyCertificateIssued(_ context.Context, _ types.AccountID, serviceID types.ServiceID, domain string, _ time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.calls = append(n.calls, string(serviceID)+" "+domain)

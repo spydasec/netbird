@@ -41,6 +41,9 @@ func getMigrations(ctx context.Context, crypt *crypt.FieldEncrypt) []migrationFu
 		func(db *gorm.DB) error {
 			return migrateDuplicateDeletedUsers(ctx, db)
 		},
+		func(db *gorm.DB) error {
+			return migrateCloudActivityCodes(ctx, db)
+		},
 	}
 }
 
