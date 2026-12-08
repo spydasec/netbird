@@ -3,15 +3,20 @@ package sshrecording
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/netbirdio/netbird/client/ssh/server/recording"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
@@ -142,4 +147,37 @@ func TestSessionsAPI_RejectsBadParameters(t *testing.T) {
 	}
 	rec := f.get(t, testAccountID, testAdminID, "/ssh-recording/sessions/../../etc/passwd/recording")
 	assert.NotEqual(t, http.StatusOK, rec.Code, "a malformed session ID never reaches the file store")
+}
+
+func TestSessionsAPI_TruncatedRecording(t *testing.T) {
+	f := newFixture(t)
+	f.require(t, true)
+	viewer := testAdminID
+	srv := liveServer(t, f, &viewer)
+	id := recordSession(t, f, strings.Repeat("output line\r\n", 10000))
+
+	s, err := f.module.meta.GetSession(context.Background(), id)
+	require.NoError(t, err)
+	require.Equal(t, metadata.StatusCompleted, s.Status)
+	info, err := os.Stat(s.CastPath)
+	require.NoError(t, err)
+	require.NoError(t, os.Truncate(s.CastPath, info.Size()-10))
+
+	fetch := func() ([]byte, error) {
+		resp, err := http.Get(srv.URL + "/ssh-recording/sessions/" + id + "/recording")
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		return io.ReadAll(resp.Body)
+	}
+
+	_, err = fetch()
+	assert.Error(t, err, "a truncated completed recording must not download as if whole")
+
+	code := int32(0)
+	require.NoError(t, f.module.meta.FinalizeSession(context.Background(), id, time.Now(), &code, metadata.StatusInterrupted))
+	body, err := fetch()
+	require.NoError(t, err, "an interrupted recording plays what was saved")
+	assert.Contains(t, string(body), "output line")
 }

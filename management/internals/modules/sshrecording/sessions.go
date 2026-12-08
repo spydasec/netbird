@@ -162,9 +162,30 @@ func (h *sessionsHandler) recording(w http.ResponseWriter, r *http.Request) {
 	h.audit(ctx, accountID, userID, s)
 	w.Header().Set("Content-Type", "application/x-asciicast")
 	w.Header().Set("Cache-Control", "no-store")
-	if _, err := io.Copy(w, crypt.NewStreamReader(f, h.m.gcm)); err != nil {
+	rec := &readErrRecorder{r: crypt.NewStreamReader(f, h.m.gcm)}
+	if _, err := io.Copy(w, rec); err != nil && rec.err == nil {
 		log.WithContext(ctx).Debugf("stream SSH recording %s: %v", s.ID, err)
+		return
 	}
+	err = rec.err
+	if err == nil || (errors.Is(err, crypt.ErrIncomplete) && s.Status != metadata.StatusCompleted) {
+		return
+	}
+	log.WithContext(ctx).Warnf("SSH recording %s failed verification: %v", s.ID, err)
+	panic(http.ErrAbortHandler)
+}
+
+type readErrRecorder struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErrRecorder) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.err = err
+	}
+	return n, err
 }
 
 func (h *sessionsHandler) session(ctx context.Context, accountID, id string) (*metadata.Session, error) {

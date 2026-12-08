@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"io"
 	"testing"
 )
@@ -222,7 +223,7 @@ func chunkOffsets(t *testing.T, data []byte) []int {
 	for pos < len(data) {
 		offsets = append(offsets, pos)
 		pos += nonceSize
-		length := int(binary.BigEndian.Uint32(data[pos : pos+4]))
+		length := int(binary.BigEndian.Uint32(data[pos:pos+4]) &^ finalChunkFlag)
 		pos += 4 + length
 	}
 	return offsets
@@ -294,5 +295,103 @@ func TestStream_OversizedChunkLengthRejected(t *testing.T) {
 	_, err := io.ReadAll(sr)
 	if err == nil {
 		t.Fatal("expected an error for an oversized chunk length, got nil")
+	}
+}
+
+func TestStream_TruncationIsDetected(t *testing.T) {
+	gcm := testCipher(t)
+	data := writeMultiChunk(t, gcm)
+	offsets := chunkOffsets(t, data)
+	if len(offsets) != 3 {
+		t.Fatalf("expected 3 chunks, got %d", len(offsets))
+	}
+
+	for name, cut := range map[string]int{
+		"at a chunk boundary": offsets[2],
+		"mid-chunk":           offsets[2] + nonceSize + 2,
+		"header only":         streamIDSize,
+		"empty file":          0,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := io.ReadAll(NewStreamReader(bytes.NewReader(data[:cut]), gcm))
+			if !errors.Is(err, ErrIncomplete) {
+				t.Fatalf("expected ErrIncomplete, got %v", err)
+			}
+			if cut == offsets[2] && len(got) != 2*chunkSize {
+				t.Fatalf("the chunks before the cut still read, got %d bytes", len(got))
+			}
+		})
+	}
+}
+
+func TestStream_ForgedFinalFlagFailsToDecrypt(t *testing.T) {
+	gcm := testCipher(t)
+	data := writeMultiChunk(t, gcm)
+	offsets := chunkOffsets(t, data)
+
+	forged := append([]byte(nil), data[:offsets[2]]...)
+	lenPos := offsets[1] + nonceSize
+	length := binary.BigEndian.Uint32(forged[lenPos:])
+	binary.BigEndian.PutUint32(forged[lenPos:], length|finalChunkFlag)
+
+	_, err := io.ReadAll(NewStreamReader(bytes.NewReader(forged), gcm))
+	if err == nil || errors.Is(err, ErrIncomplete) {
+		t.Fatalf("expected a decryption failure, got %v", err)
+	}
+}
+
+func TestStream_DataAfterFinalChunkIsRejected(t *testing.T) {
+	gcm := testCipher(t)
+	data := writeMultiChunk(t, gcm)
+	offsets := chunkOffsets(t, data)
+	appended := append(append([]byte(nil), data...), data[offsets[0]:offsets[1]]...)
+
+	if _, err := io.ReadAll(NewStreamReader(bytes.NewReader(appended), gcm)); err == nil {
+		t.Fatal("data appended after the final chunk must be rejected")
+	}
+}
+
+func TestStream_FlushSurvivesCrash(t *testing.T) {
+	gcm := testCipher(t)
+	var buf bytes.Buffer
+	sw := NewStreamWriter(&buf, gcm)
+	if _, err := sw.Write([]byte("whoami\r\n")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := sw.Flush(); err != nil {
+		t.Fatalf("Flush: %v", err)
+	}
+	if _, err := sw.Write([]byte("lost in the crash")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	// No Close: the process died.
+
+	got, err := io.ReadAll(NewStreamReader(&buf, gcm))
+	if !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("expected ErrIncomplete, got %v", err)
+	}
+	if string(got) != "whoami\r\n" {
+		t.Fatalf("flushed output must survive, got %q", got)
+	}
+}
+
+func TestStream_FlushThenCloseRoundTrips(t *testing.T) {
+	gcm := testCipher(t)
+	var buf bytes.Buffer
+	sw := NewStreamWriter(&buf, gcm)
+	for _, part := range []string{"one ", "two ", "three"} {
+		if _, err := sw.Write([]byte(part)); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		if err := sw.Flush(); err != nil {
+			t.Fatalf("Flush: %v", err)
+		}
+	}
+	if err := sw.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	got, err := io.ReadAll(NewStreamReader(&buf, gcm))
+	if err != nil || string(got) != "one two three" {
+		t.Fatalf("got %q, %v", got, err)
 	}
 }

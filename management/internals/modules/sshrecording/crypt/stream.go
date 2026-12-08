@@ -6,9 +6,12 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 )
+
+var ErrIncomplete = errors.New("recording is incomplete")
 
 const (
 	// chunkSize is the plaintext size per encrypted chunk.
@@ -18,6 +21,9 @@ const (
 	streamIDSize = 16
 	// maxChunkCiphertextLen caps chunk allocation so a bad length can't force ~4GiB.
 	maxChunkCiphertextLen = chunkSize + 64
+	// finalChunkFlag in the length field marks the last chunk. It is also in the AAD,
+	// so it cannot be set on an earlier chunk to hide a truncation.
+	finalChunkFlag = 1 << 31
 )
 
 type StreamWriter struct {
@@ -40,13 +46,18 @@ type StreamReader struct {
 	streamID   [streamIDSize]byte
 	chunkIndex uint64
 	headerRead bool
+	sawFinal   bool
 }
 
-// chunkAAD ties each chunk to its file and index, blocking reorder and splice attacks.
-func chunkAAD(streamID [streamIDSize]byte, index uint64) []byte {
-	aad := make([]byte, streamIDSize+8)
+// chunkAAD ties each chunk to its file, index and finality, blocking reorder, splice
+// and truncation attacks.
+func chunkAAD(streamID [streamIDSize]byte, index uint64, final bool) []byte {
+	aad := make([]byte, streamIDSize+9)
 	copy(aad, streamID[:])
 	binary.BigEndian.PutUint64(aad[streamIDSize:], index)
+	if final {
+		aad[streamIDSize+8] = 1
+	}
 	return aad
 }
 
@@ -110,7 +121,7 @@ func (sw *StreamWriter) Write(p []byte) (int, error) {
 		p = p[n:]
 
 		if len(sw.buf) == chunkSize {
-			if err := sw.flush(); err != nil {
+			if err := sw.seal(false); err != nil {
 				return total - len(p), err
 			}
 		}
@@ -118,13 +129,17 @@ func (sw *StreamWriter) Write(p []byte) (int, error) {
 	return total, nil
 }
 
-// flush seals and writes the buffer, then resets it. No-op when empty, so
-// Close doesn't emit an empty final chunk.
-func (sw *StreamWriter) flush() error {
-	if len(sw.buf) == 0 {
+// Flush writes buffered output as a chunk now, so a crash loses at most what
+// arrived since the last flush.
+func (sw *StreamWriter) Flush() error {
+	if sw.done || len(sw.buf) == 0 {
 		return nil
 	}
+	return sw.seal(false)
+}
 
+// seal encrypts and writes the buffer as one chunk, then resets it.
+func (sw *StreamWriter) seal(final bool) error {
 	if !sw.headerWritten {
 		if _, err := io.ReadFull(rand.Reader, sw.streamID[:]); err != nil {
 			return fmt.Errorf("generate stream id: %w", err)
@@ -139,14 +154,18 @@ func (sw *StreamWriter) flush() error {
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return fmt.Errorf("generate nonce: %w", err)
 	}
-	ciphertext := sw.gcm.Seal(nil, nonce, sw.buf, chunkAAD(sw.streamID, sw.chunkIndex))
+	ciphertext := sw.gcm.Seal(nil, nonce, sw.buf, chunkAAD(sw.streamID, sw.chunkIndex, final))
 	sw.chunkIndex++
 
 	if _, err := sw.w.Write(nonce); err != nil {
 		return fmt.Errorf("write chunk nonce: %w", err)
 	}
+	length := uint32(len(ciphertext)) //nolint:gosec // at most maxChunkCiphertextLen
+	if final {
+		length |= finalChunkFlag
+	}
 	var lenBuf [4]byte
-	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(ciphertext))) //nolint:gosec
+	binary.BigEndian.PutUint32(lenBuf[:], length)
 	if _, err := sw.w.Write(lenBuf[:]); err != nil {
 		return fmt.Errorf("write chunk length: %w", err)
 	}
@@ -158,13 +177,14 @@ func (sw *StreamWriter) flush() error {
 	return nil
 }
 
-// Close flushes any remaining buffered plaintext as a final chunk
+// Close writes the remaining output as the final chunk, which may be empty; a
+// reader treats a file without one as incomplete.
 func (sw *StreamWriter) Close() error {
 	if sw.done {
 		return nil
 	}
 	sw.done = true
-	return sw.flush()
+	return sw.seal(true)
 }
 
 func NewStreamReader(r io.Reader, gcm cipher.AEAD) *StreamReader {
@@ -189,43 +209,55 @@ func (sr *StreamReader) Read(p []byte) (int, error) {
 func (sr *StreamReader) readChunk() error {
 	if !sr.headerRead {
 		if _, err := io.ReadFull(sr.r, sr.streamID[:]); err != nil {
-			if err == io.EOF {
-				sr.eof = true
-				return io.EOF
-			}
-			return fmt.Errorf("read stream id: %w", err)
+			return incomplete(err)
 		}
 		sr.headerRead = true
 	}
 
 	nonce := make([]byte, nonceSize)
 	if _, err := io.ReadFull(sr.r, nonce); err != nil {
-		if err == io.EOF {
+		if err == io.EOF && sr.sawFinal {
 			sr.eof = true
 			return io.EOF
 		}
-		return fmt.Errorf("read chunk nonce: %w", err)
+		return incomplete(err)
+	}
+	if sr.sawFinal {
+		return errors.New("data after the final chunk")
 	}
 
 	var lenBuf [4]byte
 	if _, err := io.ReadFull(sr.r, lenBuf[:]); err != nil {
-		return fmt.Errorf("read chunk length: %w", err)
+		return incomplete(err)
 	}
-	ciphertextLen := binary.BigEndian.Uint32(lenBuf[:])
+	length := binary.BigEndian.Uint32(lenBuf[:])
+	final := length&finalChunkFlag != 0
+	ciphertextLen := length &^ finalChunkFlag
 	if ciphertextLen > maxChunkCiphertextLen {
-		return fmt.Errorf("chunk ciphertext length %d exceeds maximum %d: corrupt or truncated file", ciphertextLen, maxChunkCiphertextLen)
+		return fmt.Errorf("chunk ciphertext length %d exceeds maximum %d: corrupt file", ciphertextLen, maxChunkCiphertextLen)
 	}
 
 	ciphertext := make([]byte, ciphertextLen)
 	if _, err := io.ReadFull(sr.r, ciphertext); err != nil {
-		return fmt.Errorf("read chunk ciphertext: %w", err)
+		return incomplete(err)
 	}
 
-	plaintext, err := sr.gcm.Open(nil, nonce, ciphertext, chunkAAD(sr.streamID, sr.chunkIndex))
+	plaintext, err := sr.gcm.Open(nil, nonce, ciphertext, chunkAAD(sr.streamID, sr.chunkIndex, final))
 	if err != nil {
 		return fmt.Errorf("decrypt chunk: %w", err)
 	}
 	sr.chunkIndex++
+	sr.sawFinal = final
 	sr.buf = plaintext
+	if len(plaintext) == 0 {
+		return sr.readChunk()
+	}
 	return nil
+}
+
+func incomplete(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return ErrIncomplete
+	}
+	return err
 }

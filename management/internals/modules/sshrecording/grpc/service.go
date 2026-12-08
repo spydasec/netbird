@@ -30,6 +30,7 @@ const (
 	DefaultMaxSessionsPerAccount = 64
 	DefaultMinFreeBytes          = 2 << 30
 	freeSpaceCheckEvery          = 64 << 20
+	flushInterval                = 5 * time.Second
 	DefaultMaxSessionBytes       = 10 << 30 // 10 GiB
 	DefaultMaxSessionDuration    = 7 * 24 * time.Hour
 	idleStreamTimeout            = 2 * time.Minute
@@ -394,6 +395,8 @@ func (rs *recordingSession) run(stream recorderproto.RecorderService_StreamServe
 
 	idleTimer := time.NewTimer(rs.idleTimeout)
 	defer idleTimer.Stop()
+	flushTicker := time.NewTicker(flushInterval)
+	defer flushTicker.Stop()
 
 	var seq uint64
 	for {
@@ -403,6 +406,12 @@ func (rs *recordingSession) run(stream recorderproto.RecorderService_StreamServe
 		case <-idleTimer.C:
 			rs.idleTimedOut = true
 			return status.Error(codes.ResourceExhausted, idleTimeoutMessage)
+		case <-flushTicker.C:
+			if err := rs.streamEnc.Flush(); err != nil {
+				rs.writeFailed = true
+				return nil //nolint:nilerr
+			}
+			continue
 		}
 		if res.err != nil {
 			return nil //nolint:nilerr
