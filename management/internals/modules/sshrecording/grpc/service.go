@@ -16,12 +16,12 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/recorder/internal/asciicast"
-	"github.com/netbirdio/netbird/recorder/internal/crypt"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
-	recorderproto "github.com/netbirdio/netbird/recorder/proto"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/asciicast"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
+	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 )
 
 const (

@@ -8,12 +8,10 @@ import (
 
 	"github.com/coder/websocket"
 
-	recauth "github.com/netbirdio/netbird/recorder/internal/auth"
-
-	"github.com/netbirdio/netbird/recorder/internal/asciicast"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/asciicast"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 )
 
 const (
@@ -64,8 +62,8 @@ func (a *API) liveSession(w http.ResponseWriter, r *http.Request) {
 	defer a.live.Unsubscribe(id, sub)
 
 	var sessionExpiresAt time.Time
-	if identity := recauth.IdentityFromContext(r.Context()); identity != nil {
-		sessionExpiresAt = identity.ExpiresAt
+	if a.viewerExpiry != nil {
+		sessionExpiresAt = a.viewerExpiry(r.Context())
 	}
 
 	ctx := conn.CloseRead(r.Context())

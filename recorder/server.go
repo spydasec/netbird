@@ -13,16 +13,16 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/recorder/internal/api"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/api"
+	reccrypt "github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
+	recordergrpc "github.com/netbirdio/netbird/management/internals/modules/sshrecording/grpc"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/factory"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 	recauth "github.com/netbirdio/netbird/recorder/internal/auth"
-	reccrypt "github.com/netbirdio/netbird/recorder/internal/crypt"
-	recordergrpc "github.com/netbirdio/netbird/recorder/internal/grpc"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/metadata/factory"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
-	recorderproto "github.com/netbirdio/netbird/recorder/proto"
 	"github.com/netbirdio/netbird/recorder/web"
+	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 
@@ -228,7 +228,13 @@ func (s *Server) Start(ctx context.Context) error {
 	recorderproto.RegisterRecorderServiceServer(s.grpcServer, svc)
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(s.meta, s.storage, s.gcm, liveHub, s.logger).Handler())
+	recordingAPI := api.New(s.meta, s.storage, s.gcm, liveHub, s.logger).WithViewerExpiry(func(ctx context.Context) time.Time {
+		if identity := recauth.IdentityFromContext(ctx); identity != nil {
+			return identity.ExpiresAt
+		}
+		return time.Time{}
+	})
+	mux.Handle("/api/", recordingAPI.Handler())
 	mux.Handle("/", web.Handler())
 	mux.HandleFunc("GET /api/me", recauth.Me)
 

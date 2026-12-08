@@ -19,12 +19,12 @@ import (
 	grpcstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	reccrypt "github.com/netbirdio/netbird/recorder/internal/crypt"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	recmeta "github.com/netbirdio/netbird/recorder/internal/metadata"
-	metasqlite "github.com/netbirdio/netbird/recorder/internal/metadata/sqlite"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
-	recorderproto "github.com/netbirdio/netbird/recorder/proto"
+	reccrypt "github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	recmeta "github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	metasqlite "github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/sqlite"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
+	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 

@@ -12,9 +12,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	recordergrpc "github.com/netbirdio/netbird/management/internals/modules/sshrecording/grpc"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	"github.com/netbirdio/netbird/recorder"
-	recordergrpc "github.com/netbirdio/netbird/recorder/internal/grpc"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
 	"github.com/netbirdio/netbird/util"
 )
 

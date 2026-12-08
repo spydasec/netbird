@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	recorderproto "github.com/netbirdio/netbird/recorder/proto"
+	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 )
 
 // dialTimeout bounds the recorder dial so an unreachable recorder fails fast.

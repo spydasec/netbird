@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/metadata/pgsql"
-	"github.com/netbirdio/netbird/recorder/internal/metadata/sqlite"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/pgsql"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/sqlite"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 

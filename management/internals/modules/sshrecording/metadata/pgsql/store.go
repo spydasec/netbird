@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 

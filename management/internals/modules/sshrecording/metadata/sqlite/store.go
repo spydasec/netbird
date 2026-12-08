@@ -11,7 +11,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 

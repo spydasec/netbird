@@ -11,11 +11,11 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	reccrypt "github.com/netbirdio/netbird/recorder/internal/crypt"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	metasqlite "github.com/netbirdio/netbird/recorder/internal/metadata/sqlite"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
+	reccrypt "github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	metasqlite "github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/sqlite"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 	"github.com/netbirdio/netbird/util/crypt"
 )
 

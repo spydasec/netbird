@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,10 +10,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	recauth "github.com/netbirdio/netbird/recorder/internal/auth"
-
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 )
 
 const liveTestTimeout = 3 * time.Second
@@ -202,18 +199,12 @@ func TestLiveSession_ClosesWhenSessionCookieExpiresMidConnection(t *testing.T) {
 	id := storage.NewSessionID()
 	writeRecordingFixtureSession(t, a, store, meta, id)
 
+	// The viewer's login expires mid-connection; the live view must close then.
 	const tokenDuration = 2 * time.Second
-	signingKey := base64.StdEncoding.EncodeToString([]byte("01234567890123456789012345678901"))
-	sessions, err := recauth.NewSessionManager(signingKey, tokenDuration)
-	if err != nil {
-		t.Fatalf("NewSessionManager: %v", err)
-	}
-	token, err := sessions.Mint(recauth.Identity{Subject: "user-1", Email: "user@example.com"})
-	if err != nil {
-		t.Fatalf("Mint: %v", err)
-	}
+	expiresAt := time.Now().Add(tokenDuration)
+	a.WithViewerExpiry(func(context.Context) time.Time { return expiresAt })
 
-	srv := httptest.NewServer(recauth.Middleware(sessions)(a.Handler()))
+	srv := httptest.NewServer(a.Handler())
 	defer srv.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), liveTestTimeout)
@@ -222,7 +213,6 @@ func TestLiveSession_ClosesWhenSessionCookieExpiresMidConnection(t *testing.T) {
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/sessions/" + id + "/live"
 	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		Subprotocols: []string{liveSubprotocol},
-		HTTPHeader:   http.Header{"Cookie": []string{recauth.SessionCookieName + "=" + token}},
 	})
 	if resp != nil && resp.Body != nil {
 		defer resp.Body.Close() //nolint:errcheck

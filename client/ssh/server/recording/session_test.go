@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	recorderproto "github.com/netbirdio/netbird/recorder/proto"
+	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 )
 
 type fakeStreamClient struct {

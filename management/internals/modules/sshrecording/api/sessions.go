@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/cipher"
 	"encoding/json"
 	"errors"
@@ -11,10 +12,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	reccrypt "github.com/netbirdio/netbird/recorder/internal/crypt"
-	"github.com/netbirdio/netbird/recorder/internal/live"
-	"github.com/netbirdio/netbird/recorder/internal/metadata"
-	"github.com/netbirdio/netbird/recorder/internal/storage"
+	reccrypt "github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 )
 
 const (
@@ -38,6 +39,14 @@ type API struct {
 
 	livePingInterval time.Duration
 	livePingTimeout  time.Duration
+	viewerExpiry     func(context.Context) time.Time
+}
+
+// WithViewerExpiry sets how to find when a viewer's login expires, so live views close
+// then. Without it, live views stay open until the session or connection ends.
+func (a *API) WithViewerExpiry(fn func(context.Context) time.Time) *API {
+	a.viewerExpiry = fn
+	return a
 }
 
 type sessionDTO struct {
