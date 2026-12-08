@@ -5306,6 +5306,91 @@ components:
         - id
         - input_per_1k
         - output_per_1k
+    SSHSession:
+      type: object
+      description: A recorded SSH session. Only terminal output is recorded, never keystrokes.
+      properties:
+        id:
+          type: string
+          description: Session ID
+        peer_id:
+          type: string
+          description: ID of the peer whose SSH server was used
+        peer_name:
+          type: string
+        peer_ip:
+          type: string
+        source_peer_id:
+          type: string
+          description: ID of the peer the connection came from, empty when unknown
+        source_peer_name:
+          type: string
+        source_peer_ip:
+          type: string
+        user_id:
+          type: string
+          description: NetBird user who opened the session, empty when SSH authentication was off
+        user_name:
+          type: string
+        user_email:
+          type: string
+        os_username:
+          type: string
+          description: Account the session logged in as on the peer
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        exit_code:
+          type: integer
+          nullable: true
+        cols:
+          type: integer
+        rows:
+          type: integer
+        status:
+          type: string
+          enum: [ recording, completed, interrupted, failed ]
+      required:
+        - id
+        - peer_id
+        - peer_name
+        - peer_ip
+        - source_peer_id
+        - source_peer_name
+        - source_peer_ip
+        - user_id
+        - user_name
+        - user_email
+        - os_username
+        - started_at
+        - cols
+        - rows
+        - status
+    SSHSessionsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SSHSession"
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_records:
+          type: integer
+        total_pages:
+          type: integer
+      required:
+        - data
+        - page
+        - page_size
+        - total_records
+        - total_pages
     SSHRecordingSettings:
       type: object
       description: |
@@ -15269,5 +15354,119 @@ paths:
           "$ref": "#/components/responses/requires_authentication"
         '403':
           "$ref": "#/components/responses/forbidden"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+  /api/ssh-recording/sessions:
+    get:
+      summary: List recorded SSH sessions
+      description: Returns the account's recorded SSH sessions, newest first. Requires the owner, admin or auditor role.
+      tags: [ Events ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: search
+          in: query
+          description: Case-insensitive match on peer and source names and addresses, OS user, and user name or email
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Comma-separated statuses
+          schema:
+            type: string
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Recorded SSH sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSHSessionsResponse'
+        '400':
+          "$ref": "#/components/responses/bad_request"
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+  /api/ssh-recording/sessions/{sessionId}:
+    get:
+      summary: Get a recorded SSH session
+      tags: [ Events ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSHSession'
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '404':
+          "$ref": "#/components/responses/not_found"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+  /api/ssh-recording/sessions/{sessionId}/recording:
+    get:
+      summary: Download a session recording
+      description: Returns the session's terminal output as an asciicast v2 file. Each download is recorded in the audit log.
+      tags: [ Events ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The recording in asciicast v2 format
+          content:
+            application/x-asciicast:
+              schema:
+                type: string
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '404':
+          "$ref": "#/components/responses/not_found"
         '500':
           "$ref": "#/components/responses/internal_error"

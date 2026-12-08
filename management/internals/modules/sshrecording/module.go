@@ -69,6 +69,7 @@ type Module struct {
 	gcm       cipher.AEAD
 	live      *live.Hub
 	ingest    *recordergrpc.Service
+	sessions  *sessionsHandler
 	retention time.Duration
 
 	stopOnce sync.Once
@@ -131,6 +132,7 @@ func New(cfg Config, st store.Store, eventStore activity.Store, groups peerGroup
 		live:      live.NewHub(),
 		retention: retentionFromEnv(),
 	}
+	m.sessions = &sessionsHandler{m: m, permissions: perms, events: eventStore}
 	m.ingest = recordergrpc.New(&tokenAuthenticator{m: m}, files, meta, gcm, m.live, log.StandardLogger(), recordergrpc.Limits{})
 	return m, nil
 }
@@ -160,6 +162,7 @@ func (m *Module) RegisterGRPC(reg grpc.ServiceRegistrar) {
 
 func (m *Module) RegisterHTTP(router *mux.Router) {
 	groupsetting.RegisterEndpoints(m.Settings, router, "/ssh-recording/settings")
+	m.sessions.register(router)
 }
 
 func (m *Module) Start(ctx context.Context) {

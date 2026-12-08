@@ -353,6 +353,8 @@ const (
 	SSHRecordingDisabled Activity = 10221
 	// SSHRecordingGroupsUpdated indicates that a user changed the groups whose SSH sessions are recorded
 	SSHRecordingGroupsUpdated Activity = 10222
+	// SSHRecordingViewed indicates that a user opened an SSH session recording
+	SSHRecordingViewed Activity = 10223
 
 	// AccountPQMLKEMModeUpdated indicates that a user changed the minimum ML-KEM post-quantum mode of the account
 	AccountPQMLKEMModeUpdated Activity = 149
@@ -553,6 +555,7 @@ var activityMap = map[Activity]Code{
 	SSHRecordingEnabled:       {"SSH session recording enabled", "account.setting.ssh_recording.enable"},
 	SSHRecordingDisabled:      {"SSH session recording disabled", "account.setting.ssh_recording.disable"},
 	SSHRecordingGroupsUpdated: {"SSH session recording groups updated", "account.setting.ssh_recording.groups.update"},
+	SSHRecordingViewed:        {"SSH session recording viewed", "ssh_recording.view"},
 	CloudCredentialRequested:  {"Cloud credentials requested", "cloud_credentials.request"},
 	CloudAccessAllowed:        {"Cloud access allowed", "cloud_credentials.allow"},
 	CloudAccessDenied:         {"Cloud access denied", "cloud_credentials.deny"},

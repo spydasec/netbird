@@ -1061,6 +1061,30 @@ func (e ReverseProxyDomainType) Valid() bool {
 	}
 }
 
+// Defines values for SSHSessionStatus.
+const (
+	SSHSessionStatusCompleted   SSHSessionStatus = "completed"
+	SSHSessionStatusFailed      SSHSessionStatus = "failed"
+	SSHSessionStatusInterrupted SSHSessionStatus = "interrupted"
+	SSHSessionStatusRecording   SSHSessionStatus = "recording"
+)
+
+// Valid indicates whether the value is a known member of the SSHSessionStatus enum.
+func (e SSHSessionStatus) Valid() bool {
+	switch e {
+	case SSHSessionStatusCompleted:
+		return true
+	case SSHSessionStatusFailed:
+		return true
+	case SSHSessionStatusInterrupted:
+		return true
+	case SSHSessionStatusRecording:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SentinelOneMatchAttributesNetworkStatus.
 const (
 	SentinelOneMatchAttributesNetworkStatusConnected    SentinelOneMatchAttributesNetworkStatus = "connected"
@@ -5394,6 +5418,49 @@ type SSHRecordingSettings struct {
 	Groups []string `json:"groups"`
 }
 
+// SSHSession A recorded SSH session. Only terminal output is recorded, never keystrokes.
+type SSHSession struct {
+	Cols     int        `json:"cols"`
+	EndedAt  *time.Time `json:"ended_at,omitempty"`
+	ExitCode *int       `json:"exit_code,omitempty"`
+
+	// Id Session ID
+	Id string `json:"id"`
+
+	// OsUsername Account the session logged in as on the peer
+	OsUsername string `json:"os_username"`
+
+	// PeerId ID of the peer whose SSH server was used
+	PeerId   string `json:"peer_id"`
+	PeerIp   string `json:"peer_ip"`
+	PeerName string `json:"peer_name"`
+	Rows     int    `json:"rows"`
+
+	// SourcePeerId ID of the peer the connection came from, empty when unknown
+	SourcePeerId   string           `json:"source_peer_id"`
+	SourcePeerIp   string           `json:"source_peer_ip"`
+	SourcePeerName string           `json:"source_peer_name"`
+	StartedAt      time.Time        `json:"started_at"`
+	Status         SSHSessionStatus `json:"status"`
+	UserEmail      string           `json:"user_email"`
+
+	// UserId NetBird user who opened the session, empty when SSH authentication was off
+	UserId   string `json:"user_id"`
+	UserName string `json:"user_name"`
+}
+
+// SSHSessionStatus defines model for SSHSession.Status.
+type SSHSessionStatus string
+
+// SSHSessionsResponse defines model for SSHSessionsResponse.
+type SSHSessionsResponse struct {
+	Data         []SSHSession `json:"data"`
+	Page         int          `json:"page"`
+	PageSize     int          `json:"page_size"`
+	TotalPages   int          `json:"total_pages"`
+	TotalRecords int          `json:"total_records"`
+}
+
 // ScimIntegration defines model for ScimIntegration.
 type ScimIntegration struct {
 	// AuthToken SCIM API token (full on creation, masked otherwise)
@@ -6612,6 +6679,20 @@ type GetApiPeersParams struct {
 
 	// Mac Filter peers by MAC address of a network interface
 	Mac *string `form:"mac,omitempty" json:"mac,omitempty"`
+}
+
+// GetApiSshRecordingSessionsParams defines parameters for GetApiSshRecordingSessions.
+type GetApiSshRecordingSessionsParams struct {
+	Page     *int `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int `form:"page_size,omitempty" json:"page_size,omitempty"`
+
+	// Search Case-insensitive match on peer and source names and addresses, OS user, and user name or email
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Status Comma-separated statuses
+	Status    *string    `form:"status,omitempty" json:"status,omitempty"`
+	StartDate *time.Time `form:"start_date,omitempty" json:"start_date,omitempty"`
+	EndDate   *time.Time `form:"end_date,omitempty" json:"end_date,omitempty"`
 }
 
 // GetApiUsersParams defines parameters for GetApiUsers.

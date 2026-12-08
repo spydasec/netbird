@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,7 +147,7 @@ func (s *Store) ListSessions(ctx context.Context, f metadata.ListFilter) ([]*met
 	needle := strings.ToLower(f.Query)
 	var matched []*metadata.Session
 	for _, sess := range all {
-		if matchesQuery(sess, needle) {
+		if matchesQuery(sess, needle) || slices.Contains(f.QueryUserHashes, sess.UserIDHash) {
 			matched = append(matched, sess)
 		}
 	}

@@ -116,6 +116,14 @@ var notExposed = []struct {
 		},
 	},
 	{
+		reason: "SSH recordings hold terminal output that may include secrets; they are watched in the dashboard, where every view is audited, not handed to an assistant.",
+		operations: []string{
+			"GET /api/ssh-recording/sessions",
+			"GET /api/ssh-recording/sessions/{sessionId}",
+			"GET /api/ssh-recording/sessions/{sessionId}/recording",
+		},
+	},
+	{
 		reason: "A deployment may guard account deletion with middleware on the root router, as NetBird Cloud does for MSP tenants, and in-process dispatch does not pass through that router.",
 		operations: []string{
 			"DELETE /api/accounts/{accountId}",

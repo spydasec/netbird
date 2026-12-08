@@ -42,11 +42,13 @@ type Session struct {
 type ListFilter struct {
 	AccountID string
 	Query     string
-	Statuses  []string
-	After     time.Time
-	Before    time.Time
-	Limit     int
-	Offset    int
+	// QueryUserHashes also match Query: the hashes of users whose name or email matches it.
+	QueryUserHashes []string
+	Statuses        []string
+	After           time.Time
+	Before          time.Time
+	Limit           int
+	Offset          int
 }
 
 type Store interface {
