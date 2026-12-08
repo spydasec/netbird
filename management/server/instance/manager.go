@@ -410,5 +410,5 @@ func (m *DefaultManager) fetchGitHubRelease(ctx context.Context, url string) (st
 		tag = tag[1:]
 	}
 
-	return tag, nil
+	return stripForkBuildNumber(tag), nil
 }
