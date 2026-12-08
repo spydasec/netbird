@@ -18,8 +18,32 @@ func recvOrTimeout(t *testing.T, sub *Subscriber) []byte {
 	}
 }
 
-func TestHub_SubscribeReceivesHeaderFirst(t *testing.T) {
+func newActiveHub(ids ...string) *Hub {
 	h := NewHub()
+	for _, id := range ids {
+		h.Begin(id)
+	}
+	return h
+}
+
+func TestHub_SubscribeToInactiveSessionIsClosed(t *testing.T) {
+	h := newActiveHub("sess-1")
+	h.End("sess-1")
+
+	for _, id := range []string{"sess-1", "never-started"} {
+		select {
+		case <-h.Subscribe(id, []byte("header")).Done():
+		case <-time.After(testTimeout):
+			t.Fatalf("viewer of inactive session %s was left open", id)
+		}
+	}
+	if len(h.subs) != 0 {
+		t.Fatalf("inactive sessions must not keep viewers registered, got %d", len(h.subs))
+	}
+}
+
+func TestHub_SubscribeReceivesHeaderFirst(t *testing.T) {
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	sub := h.Subscribe("sess-1", []byte(`{"version":3}`))
 
 	got := recvOrTimeout(t, sub)
@@ -29,7 +53,7 @@ func TestHub_SubscribeReceivesHeaderFirst(t *testing.T) {
 }
 
 func TestHub_PublishReachesSubscriber(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	sub := h.Subscribe("sess-1", []byte("header"))
 	recvOrTimeout(t, sub) // drain the header
 
@@ -42,7 +66,7 @@ func TestHub_PublishReachesSubscriber(t *testing.T) {
 }
 
 func TestHub_PublishDoesNotCrossSessions(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	subA := h.Subscribe("sess-a", []byte("header-a"))
 	subB := h.Subscribe("sess-b", []byte("header-b"))
 	recvOrTimeout(t, subA)
@@ -61,12 +85,12 @@ func TestHub_PublishDoesNotCrossSessions(t *testing.T) {
 }
 
 func TestHub_PublishWithNoSubscribersIsNoop(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	h.Publish("nobody-watching", []byte("ignored"))
 }
 
 func TestHub_UnsubscribeStopsDelivery(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	sub := h.Subscribe("sess-1", []byte("header"))
 	recvOrTimeout(t, sub)
 
@@ -81,14 +105,14 @@ func TestHub_UnsubscribeStopsDelivery(t *testing.T) {
 }
 
 func TestHub_UnsubscribeIsIdempotent(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	sub := h.Subscribe("sess-1", []byte("header"))
 	h.Unsubscribe("sess-1", sub)
 	h.Unsubscribe("sess-1", sub)
 }
 
 func TestHub_EndClosesAllSubscribersForThatSession(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	subA := h.Subscribe("sess-1", []byte("header"))
 	subB := h.Subscribe("sess-1", []byte("header"))
 	other := h.Subscribe("sess-2", []byte("header"))
@@ -111,12 +135,12 @@ func TestHub_EndClosesAllSubscribersForThatSession(t *testing.T) {
 }
 
 func TestHub_EndOnUnknownSessionIsNoop(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	h.End("never-subscribed")
 }
 
 func TestHub_SlowSubscriberIsDroppedNotBlocking(t *testing.T) {
-	h := NewHub()
+	h := newActiveHub("sess-1", "sess-2", "sess-a", "sess-b")
 	sub := h.Subscribe("sess-1", []byte("header"))
 	recvOrTimeout(t, sub)
 

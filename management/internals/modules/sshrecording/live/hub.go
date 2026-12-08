@@ -11,12 +11,19 @@ type Subscriber struct {
 }
 
 type Hub struct {
-	mu   sync.Mutex
-	subs map[string]map[*Subscriber]struct{}
+	mu     sync.Mutex
+	subs   map[string]map[*Subscriber]struct{}
+	active map[string]struct{}
 }
 
 func NewHub() *Hub {
-	return &Hub{subs: make(map[string]map[*Subscriber]struct{})}
+	return &Hub{subs: make(map[string]map[*Subscriber]struct{}), active: make(map[string]struct{})}
+}
+
+func (h *Hub) Begin(sessionID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.active[sessionID] = struct{}{}
 }
 
 func (s *Subscriber) Events() <-chan []byte { return s.ch }
@@ -35,6 +42,10 @@ func (h *Hub) Subscribe(sessionID string, header []byte) *Subscriber {
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, ok := h.active[sessionID]; !ok {
+		sub.close()
+		return sub
+	}
 	if h.subs[sessionID] == nil {
 		h.subs[sessionID] = make(map[*Subscriber]struct{})
 	}
@@ -81,6 +92,7 @@ func (h *Hub) End(sessionID string) {
 	h.mu.Lock()
 	subs := h.subs[sessionID]
 	delete(h.subs, sessionID)
+	delete(h.active, sessionID)
 	h.mu.Unlock()
 
 	for sub := range subs {

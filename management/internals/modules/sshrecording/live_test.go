@@ -17,7 +17,9 @@ import (
 
 	"github.com/netbirdio/netbird/client/ssh/server/recording"
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
+	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/telemetry"
+	"github.com/netbirdio/netbird/management/server/types"
 	"github.com/netbirdio/netbird/shared/auth"
 )
 
@@ -121,4 +123,40 @@ func TestLiveView_OnlyWhileRecording(t *testing.T) {
 	code, ticket := requestTicket(t, srv, id)
 	assert.NotEqual(t, http.StatusOK, code, "a finished session has no live view")
 	assert.Empty(t, ticket)
+}
+
+func TestLiveView_RechecksAccessOnConnect(t *testing.T) {
+	f := newFixture(t)
+	f.require(t, true)
+	viewer := testAdminID
+	srv := liveServer(t, f, &viewer)
+
+	rec, err := recording.Dial(context.Background(), f.address, f.token(t, f.peer.ID), recording.SessionStartInfo{
+		ClaimedPeerID: f.peer.ID, OSUsername: "ubuntu", Cols: 80, Rows: 24,
+	})
+	require.NoError(t, err)
+	defer rec.Close(0)
+	var sessionID string
+	require.Eventually(t, func() bool {
+		if list := f.list(t, "?status=recording"); len(list.Data) == 1 {
+			sessionID = list.Data[0].Id
+		}
+		return sessionID != ""
+	}, 5*time.Second, 20*time.Millisecond)
+
+	code, ticket := requestTicket(t, srv, sessionID)
+	require.Equal(t, http.StatusOK, code)
+
+	ctx := context.Background()
+	admin, err := f.st.GetUserByUserID(ctx, store.LockingStrengthNone, testAdminID)
+	require.NoError(t, err)
+	admin.Role = types.UserRoleUser
+	require.NoError(t, f.st.SaveUser(ctx, admin))
+
+	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, resp, err := dialLive(dialCtx, srv, ticket)
+	require.Error(t, err, "a demoted viewer's ticket is refused")
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	_ = resp.Body.Close()
 }

@@ -217,9 +217,17 @@ func (s *Server) handlePtyLogin(logger *log.Entry, session ssh.Session, privileg
 
 // runPtyCommand runs a command with PTY management (common code for interactive and command execution)
 func (s *Server) runPtyCommand(logger *log.Entry, session ssh.Session, execCmd *exec.Cmd, ptyReq ssh.Pty, winCh <-chan ssh.Window) bool {
+	cols, rows := ptySize(ptyReq)
+	recSession, err := s.startRecordingIfRequired(logger, session, cols, rows)
+	if err != nil {
+		denyRecordingRequired(logger, session)
+		return false
+	}
+
 	ptmx, err := s.startPtyCommandWithSize(execCmd, ptyReq)
 	if err != nil {
 		logger.Errorf("Pty start failed: %v", err)
+		closeRecording(recSession, -1)
 		if err := session.Exit(1); err != nil {
 			logSessionExitError(logger, err)
 		}
@@ -232,13 +240,6 @@ func (s *Server) runPtyCommand(logger *log.Entry, session ssh.Session, execCmd *
 			logger.Debugf("Pty close error: %v", err)
 		}
 	}()
-
-	cols, rows := ptySize(ptyReq)
-	recSession, err := s.startRecordingIfRequired(logger, session, cols, rows)
-	if err != nil {
-		denyRecordingRequired(logger, session)
-		return false
-	}
 
 	outputDone, failWriter := s.handlePtyIO(logger, session, ptyMgr, recSession)
 	go s.handlePtyWindowResize(logger, session, ptyMgr, winCh, failWriter)

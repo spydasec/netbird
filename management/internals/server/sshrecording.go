@@ -30,7 +30,18 @@ func (s *BaseServer) SSHRecording() *sshrecording.Module {
 		if notifier, ok := s.AccountManager().(groupsDeletedNotifier); ok {
 			notifier.OnGroupsDeleted(m.Settings.GroupsDeleted)
 		}
+		// Deleting a recorded group would turn recording off for users who may not change settings.
+		if guarded, ok := s.AccountManager().(groupDeleteGuarded); ok {
+			guarded.OnGroupDelete(func(ctx context.Context, accountID, groupID string) (string, error) {
+				used, err := m.Settings.UsesGroup(ctx, accountID, groupID)
+				if err != nil || !used {
+					return "", err
+				}
+				return "SSH session recording", nil
+			})
+		}
 		m.Settings.OnChange(func(accountID string) { go s.pushNetbirdConfig(accountID) })
+		m.OnStaleRequirement(s.pushNetbirdConfigToPeer)
 		nbgrpc.SetSSHRecordingConfigProvider(m)
 		m.Start(context.Background())
 		return m

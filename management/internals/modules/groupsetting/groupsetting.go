@@ -151,6 +151,14 @@ func (m *Manager) apply(ctx context.Context, accountID, userID string, enabled b
 	return updated, nil
 }
 
+func (m *Manager) UsesGroup(ctx context.Context, accountID, groupID string) (bool, error) {
+	s, err := m.Load(ctx, accountID)
+	if err != nil {
+		return false, err
+	}
+	return s.Enabled && slices.Contains(s.Groups, groupID), nil
+}
+
 func (m *Manager) GroupsDeleted(ctx context.Context, accountID string, deleted []string) {
 	s, err := m.Load(ctx, accountID)
 	if err != nil {

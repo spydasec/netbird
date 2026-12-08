@@ -40,6 +40,7 @@ func recordSession(t *testing.T, f *fixture, output string) string {
 	require.NoError(t, err)
 	rec, err := recording.Dial(ctx, f.address, f.token(t, f.peer.ID), recording.SessionStartInfo{
 		ClaimedPeerID: f.peer.ID, JWTUserIDHash: hash.String(), OSUsername: "ubuntu", Cols: 80, Rows: 24,
+		SourcePeerID: "spoofed", SourcePeerName: "spoofed", SourcePeerIP: f.peer.IP.String(),
 	})
 	require.NoError(t, err)
 	_, err = rec.Write([]byte(output))
@@ -79,6 +80,8 @@ func TestSessionsAPI_ListsAndPlaysRecordings(t *testing.T) {
 	assert.Equal(t, id, s.Id)
 	assert.Equal(t, "web-01", s.PeerName)
 	assert.Equal(t, "ubuntu", s.OsUsername)
+	assert.Equal(t, f.peer.ID, s.SourcePeerId, "the source peer comes from management's records of its IP")
+	assert.Equal(t, "web-01", s.SourcePeerName, "not from the producer's claim")
 	assert.Equal(t, testAdminID, s.UserId, "the session's user hash resolves to the account user")
 	assert.Equal(t, "alice@example.com", s.UserEmail)
 	assert.Equal(t, api.SSHSessionStatusCompleted, s.Status)

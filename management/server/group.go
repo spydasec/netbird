@@ -601,8 +601,11 @@ func (am *DefaultAccountManager) DeleteGroups(ctx context.Context, accountID, us
 		return err
 	}
 
+	groupIDs, guardErrs := am.unguardedGroups(ctx, accountID, groupIDs)
+
 	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
 		deletedGroups, allErrors = collectDeletableGroups(ctx, transaction, accountID, userID, groupIDs, extraSettings.FlowGroups)
+		allErrors = withGuardErrors(guardErrs, allErrors)
 		for _, group := range deletedGroups {
 			groupIDsToDelete = append(groupIDsToDelete, group.ID)
 		}

@@ -72,6 +72,7 @@ func cacheEntryExpiration() time.Duration {
 type DefaultAccountManager struct {
 	Store              store.Store
 	groupsDeletedHooks []func(ctx context.Context, accountID string, groupIDs []string)
+	groupDeleteGuards  []GroupDeleteGuard
 	// cacheMux and cacheLoading helps to make sure that only a single cache reload runs at a time per accountID
 	cacheMux sync.Mutex
 	// cacheLoading keeps the accountIDs that are currently reloading. The accountID has to be removed once cache has been reloaded

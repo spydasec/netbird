@@ -47,3 +47,17 @@ func (a IPAuthenticator) Authenticate(ctx context.Context, claimedPeerID string)
 	}
 	return Identity{AccountID: testAccountID, PeerID: resolvedPeerID, IP: ip.String(), Name: fqdn}, nil
 }
+
+func (a IPAuthenticator) ResolveSource(_ context.Context, _ string, ip netip.Addr) (Source, bool) {
+	pubKey, fqdn, ok := a.Resolver.IdentityForIP(ip)
+	if !ok {
+		return Source{}, false
+	}
+	return Source{PeerID: pubKey, Name: fqdn}, true
+}
+
+func (s *Service) slotCount(key string) int {
+	s.slotsMu.Lock()
+	defer s.slotsMu.Unlock()
+	return s.slots[key]
+}

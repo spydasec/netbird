@@ -120,6 +120,10 @@ func (h *sessionsHandler) serveLive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid or expired live ticket", http.StatusUnauthorized)
 		return
 	}
+	if err := h.mayView(r.Context(), t.accountID, t.userID); err != nil {
+		http.Error(w, "not allowed to view recordings", http.StatusForbidden)
+		return
+	}
 	s, err := h.session(r.Context(), t.accountID, t.sessionID)
 	if err != nil {
 		http.Error(w, "session not found", http.StatusNotFound)

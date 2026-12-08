@@ -87,7 +87,15 @@ func denyRecordingLost(logger *log.Entry, session ssh.Session, cause error) {
 }
 
 func newRecordingFailWriter(rec *recording.Session) *recordingFailWriter {
-	return &recordingFailWriter{rec: rec, failed: make(chan struct{})}
+	w := &recordingFailWriter{rec: rec, failed: make(chan struct{})}
+	go func() {
+		select {
+		case <-rec.Lost():
+			w.fail(rec.LostErr())
+		case <-rec.Closed():
+		}
+	}()
+	return w
 }
 
 func (w *recordingFailWriter) Write(p []byte) (int, error) {

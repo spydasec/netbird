@@ -50,7 +50,8 @@ func (a *API) liveSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols: []string{liveSubprotocol},
+		Subprotocols:       []string{liveSubprotocol},
+		InsecureSkipVerify: true,
 	})
 	if err != nil {
 		a.logger.Debugf("accept live websocket for session %s: %v", id, err)

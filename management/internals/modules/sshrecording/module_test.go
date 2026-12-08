@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/netbirdio/netbird/client/ssh/server/recording"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
@@ -189,14 +191,11 @@ func TestRecording_RefusesWhenTurnedOff(t *testing.T) {
 func assertRefused(t *testing.T, f *fixture, token, claimed string) {
 	t.Helper()
 	rec, err := f.dial(t, token, claimed)
-	if err != nil {
-		return
+	if rec != nil {
+		rec.Close(0)
 	}
-	defer rec.Close(0)
-	assert.Eventually(t, func() bool {
-		_, err := rec.Write([]byte("x"))
-		return err != nil
-	}, 5*time.Second, 20*time.Millisecond, "writes to a refused stream must fail")
+	require.Error(t, err, "Dial must fail when management refuses the recording")
+	assert.Equal(t, codes.PermissionDenied, status.Code(err), "Dial reports management's refusal, not a timeout: %v", err)
 }
 
 func TestRecording_ConfigFailsClosedWithoutAddress(t *testing.T) {
@@ -232,4 +231,12 @@ func TestNew_RequiresAnEncryptionKey(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNoEncryptionKey)
 	assert.False(t, strings.Contains(deriveKey("k", castKeyDomain), deriveKey("k", fieldKeyDomain)),
 		"each use gets its own key")
+}
+
+func TestConfig_FailsClosed(t *testing.T) {
+	f := newFixture(t)
+	cfg := f.module.Config("no-such-peer", nil)
+	require.NotNil(t, cfg, "a nil config would keep a new peer's default of no recording")
+	assert.True(t, cfg.GetRequired())
+	assert.Empty(t, cfg.GetUrl(), "no URL, so the peer refuses SSH")
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/metadata"
@@ -21,19 +23,23 @@ type tokenAuthenticator struct {
 	m *Module
 }
 
+// Config tells a peer whether its SSH sessions must be recorded. When the setting
+// cannot be read it requires recording without a URL, so the peer refuses SSH.
 func (m *Module) Config(peerID string, peerGroups []string) *mgmproto.SSHRecordingConfig {
 	ctx := context.Background()
 	accountID, err := m.store.GetAccountIDByPeerID(ctx, store.LockingStrengthNone, peerID)
 	if err != nil {
-		log.Debugf("SSH recording: account of peer %s not found: %v", peerID, err)
-		return nil
+		log.Warnf("SSH recording: account of peer %s not found, refusing its SSH sessions: %v", peerID, err)
+		return &mgmproto.SSHRecordingConfig{Required: true}
 	}
 	s, err := m.Settings.Load(ctx, accountID)
 	if err != nil {
-		log.Warnf("SSH recording: %v", err)
-		return nil
+		log.Warnf("SSH recording: load setting, refusing SSH sessions of peer %s: %v", peerID, err)
+		return &mgmproto.SSHRecordingConfig{Required: true}
 	}
-	if !s.AllowsAny(peerGroups) {
+	required := s.AllowsAny(peerGroups)
+	m.requirements.sent(peerID, accountID, required)
+	if !required {
 		return &mgmproto.SSHRecordingConfig{}
 	}
 
@@ -76,6 +82,14 @@ func (a *tokenAuthenticator) Authenticate(ctx context.Context, claimedPeerID str
 		return recordergrpc.Identity{}, err
 	}
 	return recordergrpc.Identity{AccountID: accountID, PeerID: peer.ID, Name: peer.Name, IP: peer.IP.String()}, nil
+}
+
+func (a *tokenAuthenticator) ResolveSource(ctx context.Context, accountID string, ip netip.Addr) (recordergrpc.Source, bool) {
+	peer, err := a.m.store.GetPeerByIP(ctx, store.LockingStrengthNone, accountID, net.IP(ip.AsSlice()))
+	if err != nil {
+		return recordergrpc.Source{}, false
+	}
+	return recordergrpc.Source{PeerID: peer.ID, Name: peer.Name}, true
 }
 
 func (a *tokenAuthenticator) requireRecording(ctx context.Context, accountID string, peer *nbpeer.Peer) error {

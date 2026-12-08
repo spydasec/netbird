@@ -42,6 +42,20 @@ type netbirdConfigPusher interface {
 
 // pushNetbirdConfig sends the account's connected peers their current NetbirdConfig, which
 // carries per-account settings. Network map updates carry no NetbirdConfig, so they would not.
+func (s *BaseServer) pushNetbirdConfigToPeer(accountID, peerID string) {
+	pusher, ok := s.SecretsManager().(netbirdConfigPusher)
+	if !ok {
+		return
+	}
+	ctx := context.Background()
+	p, err := s.Store().GetPeerByID(ctx, store.LockingStrengthNone, accountID, peerID)
+	if err != nil {
+		log.Debugf("failed to load peer %s to push a new config: %v", peerID, err)
+		return
+	}
+	pusher.PushNetbirdConfig(ctx, accountID, p)
+}
+
 func (s *BaseServer) pushNetbirdConfig(accountID string) {
 	pusher, ok := s.SecretsManager().(netbirdConfigPusher)
 	if !ok {

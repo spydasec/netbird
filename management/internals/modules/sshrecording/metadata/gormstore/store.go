@@ -14,7 +14,10 @@ import (
 	"github.com/netbirdio/netbird/util/crypt"
 )
 
-const defaultLimit = 50
+const (
+	defaultLimit  = 50
+	maxSearchRows = 5000
+)
 
 type sessionRow struct {
 	ID             string `gorm:"primaryKey"`
@@ -137,7 +140,7 @@ func (s *Store) ListSessions(ctx context.Context, f metadata.ListFilter) ([]*met
 	}
 
 	var rows []sessionRow
-	if err := q.Find(&rows).Error; err != nil {
+	if err := q.Limit(maxSearchRows).Find(&rows).Error; err != nil {
 		return nil, 0, fmt.Errorf("list sessions: %w", err)
 	}
 	all, err := s.toSessions(rows)

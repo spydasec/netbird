@@ -64,9 +64,7 @@ func newInertConn(t *testing.T) *grpc.ClientConn {
 
 func newTestSession(t *testing.T, stream recorderproto.RecorderService_StreamClient) *Session {
 	t.Helper()
-	s := &Session{conn: newInertConn(t), stream: stream, recvDone: make(chan struct{}), heartbeatStop: make(chan struct{})}
-	go s.recvLoop()
-	return s
+	return newSession(newInertConn(t), stream, func() {})
 }
 
 func TestSession_Close_WaitsForRecorderAck(t *testing.T) {
@@ -172,5 +170,59 @@ func TestSession_Close_NotBlockedByConcurrentWriteOnDeadStream(t *testing.T) {
 	case <-done:
 	case <-time.After(recvStatusWait + closeDrainTimeout + 2*time.Second):
 		t.Fatal("Close did not complete within a bounded time despite a concurrent Write stalled on a dead stream")
+	}
+}
+
+func TestSession_LostWhenStreamBreaksWithoutWrites(t *testing.T) {
+	want := status.Error(codes.ResourceExhausted, "at the concurrent session limit")
+	s := newTestSession(t, &failThenStatusStreamClient{recvErr: want})
+
+	select {
+	case <-s.Lost():
+	case <-time.After(2 * time.Second):
+		t.Fatal("Lost must close when the stream breaks")
+	}
+	assert.Equal(t, codes.ResourceExhausted, status.Code(s.LostErr()), "the cause is reported")
+	s.Close(1)
+}
+
+type endsOnCloseSendStream struct {
+	fakeStreamClient
+	closed chan struct{}
+}
+
+func (f *endsOnCloseSendStream) CloseSend() error {
+	close(f.closed)
+	return nil
+}
+
+func (f *endsOnCloseSendStream) Recv() (*recorderproto.RecordEventAck, error) {
+	<-f.closed
+	return nil, io.EOF
+}
+
+func TestSession_NotLostAfterClose(t *testing.T) {
+	s := newTestSession(t, &endsOnCloseSendStream{closed: make(chan struct{})})
+	s.Close(0)
+
+	select {
+	case <-s.Lost():
+		t.Fatal("the stream ending after Close is not a lost recording")
+	case <-s.Closed():
+	}
+}
+
+func TestDialTarget_RequiresHTTPSOffHost(t *testing.T) {
+	for addr, wantOK := range map[string]bool{
+		"https://mgmt.example.com:443": true,
+		"http://127.0.0.1:33073":       true,
+		"http://[::1]:33073":           true,
+		"http://localhost:33073":       true,
+		"http://mgmt.example.com:80":   false,
+		"http://100.64.0.1:33073":      false,
+		"ftp://mgmt.example.com":       false,
+	} {
+		_, _, err := dialTarget(addr, "Bearer t")
+		assert.Equal(t, wantOK, err == nil, "dialTarget(%q): %v", addr, err)
 	}
 }

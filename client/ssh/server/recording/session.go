@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -40,11 +41,16 @@ const recvStatusWait = 2 * time.Second
 type Session struct {
 	conn          *grpc.ClientConn
 	stream        recorderproto.RecorderService_StreamClient
+	cancel        context.CancelFunc
 	mu            sync.Mutex
 	closed        bool
 	recvErr       error
 	recvDone      chan struct{}
 	heartbeatStop chan struct{}
+
+	lostOnce sync.Once
+	lost     chan struct{}
+	lostErr  error
 }
 
 type SessionStartInfo struct {
@@ -74,8 +80,10 @@ func Dial(ctx context.Context, addr, token string, info SessionStartInfo) (*Sess
 	}
 
 	client := recorderproto.NewRecorderServiceClient(conn)
-	stream, err := client.Stream(ctx) // stream outlives dialCtx; session-lifetime context
+	streamCtx, streamCancel := context.WithCancel(ctx)
+	stream, err := client.Stream(streamCtx)
 	if err != nil {
+		streamCancel()
 		_ = conn.Close()
 		return nil, fmt.Errorf("open recording stream to %s: %w", addr, err)
 	}
@@ -97,15 +105,30 @@ func Dial(ctx context.Context, addr, token string, info SessionStartInfo) (*Sess
 		},
 	}
 	if err := sendWithDeadline(dialCtx, stream, start); err != nil {
-		_ = stream.CloseSend()
+		streamCancel()
 		_ = conn.Close()
 		return nil, fmt.Errorf("send SessionStart to %s: %w", addr, err)
 	}
+	// Management acks the start only once it has accepted the session, so a
+	// rejected recording fails here instead of letting the session run unrecorded.
+	if err := recvWithDeadline(dialCtx, stream); err != nil {
+		streamCancel()
+		_ = conn.Close()
+		return nil, fmt.Errorf("recording not accepted by %s: %w", addr, err)
+	}
 
-	sess := &Session{conn: conn, stream: stream, recvDone: make(chan struct{}), heartbeatStop: make(chan struct{})}
-	go sess.recvLoop()
+	sess := newSession(conn, stream, streamCancel)
 	go sess.heartbeatLoop()
 	return sess, nil
+}
+
+func newSession(conn *grpc.ClientConn, stream recorderproto.RecorderService_StreamClient, cancel context.CancelFunc) *Session {
+	s := &Session{
+		conn: conn, stream: stream, cancel: cancel,
+		recvDone: make(chan struct{}), heartbeatStop: make(chan struct{}), lost: make(chan struct{}),
+	}
+	go s.recvLoop()
+	return s
 }
 
 // heartbeatLoop sends periodic Heartbeats until Close; errors are left to Write/Close to surface.
@@ -132,6 +155,7 @@ func (s *Session) sendHeartbeat() {
 		Event: &recorderproto.RecordEvent_Heartbeat{Heartbeat: &recorderproto.Heartbeat{}},
 	}); err != nil {
 		log.Debugf("recording: send heartbeat: %v", err)
+		s.markLost(err)
 	}
 }
 
@@ -140,8 +164,48 @@ func (s *Session) recvLoop() {
 		if _, err := s.stream.Recv(); err != nil {
 			s.recvErr = err
 			close(s.recvDone)
+			s.mu.Lock()
+			closed := s.closed
+			s.mu.Unlock()
+			if !closed {
+				s.markLost(err)
+			}
 			return
 		}
+	}
+}
+
+func (s *Session) markLost(err error) {
+	s.lostOnce.Do(func() {
+		s.lostErr = err
+		close(s.lost)
+	})
+}
+
+func (s *Session) Lost() <-chan struct{} {
+	return s.lost
+}
+
+func (s *Session) LostErr() error {
+	<-s.lost
+	return s.lostErr
+}
+
+func (s *Session) Closed() <-chan struct{} {
+	return s.heartbeatStop
+}
+
+func recvWithDeadline(ctx context.Context, stream recorderproto.RecorderService_StreamClient) error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := stream.Recv()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -232,6 +296,7 @@ func (s *Session) Close(exitCode int32) {
 		log.Debugf("recording: timed out waiting for recorder to ack SessionEnd")
 	}
 
+	s.cancel()
 	if err := s.conn.Close(); err != nil {
 		log.Debugf("recording: close connection: %v", err)
 	}
@@ -246,8 +311,8 @@ func dialTarget(addr, token string) (string, []grpc.DialOption, error) {
 		return "", nil, fmt.Errorf("invalid recording address %q", addr)
 	}
 	secure := u.Scheme == "https"
-	if !secure && u.Scheme != "http" {
-		return "", nil, fmt.Errorf("recording address %q must be http or https", addr)
+	if !secure && (u.Scheme != "http" || !isLoopbackHost(u.Hostname())) {
+		return "", nil, fmt.Errorf("recording address %q must be https", addr)
 	}
 	creds := insecure.NewCredentials()
 	if secure {
@@ -261,6 +326,14 @@ func dialTarget(addr, token string) (string, []grpc.DialOption, error) {
 		grpc.WithTransportCredentials(creds),
 		grpc.WithPerRPCCredentials(bearerToken{value: token, secure: secure}),
 	}, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
 }
 
 type bearerToken struct {

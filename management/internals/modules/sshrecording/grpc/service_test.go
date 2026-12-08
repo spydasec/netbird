@@ -253,8 +253,8 @@ func TestStream_AcceptsMatchingIdentityAndWritesRecording(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	if len(stream.acks) != 2 {
-		t.Fatalf("expected 2 acks (output, end), got %d", len(stream.acks))
+	if len(stream.acks) != 3 || stream.acks[0].GetLastSeq() != 0 {
+		t.Fatalf("expected the accept ack then acks for output and end, got %v", stream.acks)
 	}
 
 	sessions, total, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
@@ -634,46 +634,86 @@ func TestStream_SanitizesInvalidTermSize(t *testing.T) {
 	}
 }
 
-func TestStream_RecordsSourcePeerIdentity(t *testing.T) {
+func TestStream_AttributesSourceFromManagement(t *testing.T) {
+	identity := fakeIdentity{ip: netip.MustParseAddr("100.64.0.5"), pubKey: "real-peer-pubkey", fqdn: "peer.netbird"}
+
+	for name, tc := range map[string]struct {
+		sourceIP                     string
+		wantID, wantName, wantSource string
+	}{
+		"known peer":      {sourceIP: "100.64.0.5", wantID: "real-peer-pubkey", wantName: "peer.netbird", wantSource: "100.64.0.5"},
+		"v4-mapped known": {sourceIP: "::ffff:100.64.0.5", wantID: "real-peer-pubkey", wantName: "peer.netbird", wantSource: "100.64.0.5"},
+		"unknown peer":    {sourceIP: "100.64.0.9", wantSource: "100.64.0.9"},
+		"not an address":  {sourceIP: "<script>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _, meta, _ := newTestService(t, identity)
+			start := &recorderproto.RecordEvent{Event: &recorderproto.RecordEvent_Start{
+				Start: &recorderproto.SessionStart{
+					SessionId:      "sess-1",
+					ClaimedPeerId:  "real-peer-pubkey",
+					Cols:           80,
+					Rows:           24,
+					StartedAt:      timestamppb.Now(),
+					SourcePeerId:   "spoofed-id",
+					SourcePeerName: "ceo-laptop",
+					SourcePeerIp:   tc.sourceIP,
+				},
+			}}
+			if err := svc.Stream(newFakeStream("100.64.0.5", start, endEvent(0))); err != nil {
+				t.Fatalf("Stream: %v", err)
+			}
+			sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
+			if err != nil || len(sessions) != 1 {
+				t.Fatalf("ListSessions: %v, %d sessions", err, len(sessions))
+			}
+			sess := sessions[0]
+			if sess.SourcePeerID != tc.wantID || sess.SourcePeerName != tc.wantName || sess.SourcePeerIP != tc.wantSource {
+				t.Fatalf("source = id %q name %q ip %q, want id %q name %q ip %q",
+					sess.SourcePeerID, sess.SourcePeerName, sess.SourcePeerIP, tc.wantID, tc.wantName, tc.wantSource)
+			}
+		})
+	}
+}
+
+func TestStream_SanitizesProducerFields(t *testing.T) {
 	identity := fakeIdentity{ip: netip.MustParseAddr("100.64.0.5"), pubKey: "real-peer-pubkey", fqdn: "peer.netbird"}
 	svc, _, meta, _ := newTestService(t, identity)
-
 	start := &recorderproto.RecordEvent{Event: &recorderproto.RecordEvent_Start{
 		Start: &recorderproto.SessionStart{
-			SessionId:      "sess-1",
-			ClaimedPeerId:  "real-peer-pubkey",
-			JwtUserIdHash:  "hash-abc",
-			OsUsername:     "ubuntu",
-			Cols:           80,
-			Rows:           24,
-			StartedAt:      timestamppb.Now(),
-			SourcePeerId:   "source-pubkey",
-			SourcePeerName: "laptop-01.netbird.cloud",
-			SourcePeerIp:   "100.64.0.9",
+			SessionId:     "sess-1",
+			ClaimedPeerId: "real-peer-pubkey",
+			JwtUserIdHash: strings.Repeat("a", 1<<20),
+			OsUsername:    strings.Repeat("u", 1<<20),
+			Cols:          80,
+			Rows:          24,
+			StartedAt:     timestamppb.Now(),
 		},
 	}}
-	stream := newFakeStream("100.64.0.5", start, endEvent(0))
-
-	if err := svc.Stream(stream); err != nil {
+	if err := svc.Stream(newFakeStream("100.64.0.5", start, endEvent(0))); err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
-
 	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
-	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("ListSessions: %v, %d sessions", err, len(sessions))
 	}
-	if len(sessions) != 1 {
-		t.Fatalf("expected 1 session, got %d", len(sessions))
+	if sessions[0].UserIDHash != "" {
+		t.Fatalf("a malformed user hash must be dropped, got %d bytes", len(sessions[0].UserIDHash))
 	}
-	sess := sessions[0]
-	if sess.SourcePeerID != "source-pubkey" {
-		t.Fatalf("expected source peer id %q, got %q", "source-pubkey", sess.SourcePeerID)
+	if len(sessions[0].OSUsername) != maxOSUsernameLen {
+		t.Fatalf("OS username should be cut to %d bytes, got %d", maxOSUsernameLen, len(sessions[0].OSUsername))
 	}
-	if sess.SourcePeerName != "laptop-01.netbird.cloud" {
-		t.Fatalf("expected source peer name %q, got %q", "laptop-01.netbird.cloud", sess.SourcePeerName)
+}
+
+func TestSanitizeUserHash(t *testing.T) {
+	valid := strings.Repeat("ab", userHashLen)
+	if got := sanitizeUserHash(strings.ToUpper(valid)); got != valid {
+		t.Fatalf("a valid hash is kept and normalized, got %q", got)
 	}
-	if sess.SourcePeerIP != "100.64.0.9" {
-		t.Fatalf("expected source peer ip %q, got %q", "100.64.0.9", sess.SourcePeerIP)
+	for _, bad := range []string{"", "hash-abc", valid[:30], valid + "00"} {
+		if got := sanitizeUserHash(bad); got != "" {
+			t.Fatalf("sanitizeUserHash(%q) = %q, want empty", bad, got)
+		}
 	}
 }
 
@@ -771,5 +811,102 @@ func TestFinalize_WriteFailureOnCloseIsReportedAsFailed(t *testing.T) {
 	}
 	if got.Status != recmeta.StatusFailed {
 		t.Fatalf("status = %q, want %q (a write failure on close must not be reported as a completed recording)", got.Status, recmeta.StatusFailed)
+	}
+}
+
+func TestStream_RejectsBeyondPerAccountSessionLimit(t *testing.T) {
+	peerA := netip.MustParseAddr("100.64.0.5")
+	peerB := netip.MustParseAddr("100.64.0.6")
+	identity := multiPeerIdentity{
+		peerA: {ip: peerA, pubKey: "peer-a-pubkey", fqdn: "peer-a.netbird"},
+		peerB: {ip: peerB, pubKey: "peer-b-pubkey", fqdn: "peer-b.netbird"},
+	}
+	svc, _, _, _ := newTestServiceWithLimits(t, identity, Limits{MaxSessionsPerAccount: 1})
+
+	first := newBlockingFakeStream("100.64.0.5", startEvent("sess-1", "peer-a-pubkey", 80, 24))
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- svc.Stream(first) }()
+	deadline := time.Now().Add(time.Second)
+	for svc.slotCount("account:"+testAccountID) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("first session never took its account slot")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	err := svc.Stream(newFakeStream("100.64.0.6", startEvent("sess-2", "peer-b-pubkey", 80, 24), endEvent(0)))
+	if st, ok := grpcstatus.FromError(err); !ok || st.Code() != codes.ResourceExhausted {
+		t.Fatalf("expected ResourceExhausted for another peer in a full account, got %v", err)
+	}
+
+	close(first.unblock)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first Stream call: %v", err)
+	}
+	if err := svc.Stream(newFakeStream("100.64.0.6", startEvent("sess-3", "peer-b-pubkey", 80, 24), endEvent(0))); err != nil {
+		t.Fatalf("the released account slot should admit a new session, got %v", err)
+	}
+}
+
+func TestStream_RefusesWhenDiskIsLow(t *testing.T) {
+	identity := fakeIdentity{ip: netip.MustParseAddr("100.64.0.5"), pubKey: "real-peer-pubkey", fqdn: "peer.netbird"}
+	svc, _, meta, _ := newTestService(t, identity)
+	svc.freeBytes = func() (uint64, error) { return DefaultMinFreeBytes - 1, nil }
+
+	err := svc.Stream(newFakeStream("100.64.0.5", startEvent("sess-1", "real-peer-pubkey", 80, 24), endEvent(0)))
+	if st, ok := grpcstatus.FromError(err); !ok || st.Code() != codes.ResourceExhausted {
+		t.Fatalf("expected ResourceExhausted on a low disk, got %v", err)
+	}
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("nothing is recorded on a low disk: %v, %d sessions", err, len(sessions))
+	}
+
+	svc.freeBytes = func() (uint64, error) { return 0, errors.New("statfs failed") }
+	err = svc.Stream(newFakeStream("100.64.0.5", startEvent("sess-2", "real-peer-pubkey", 80, 24), endEvent(0)))
+	if st, ok := grpcstatus.FromError(err); !ok || st.Code() != codes.ResourceExhausted {
+		t.Fatalf("an unreadable volume refuses too, got %v", err)
+	}
+}
+
+func TestStream_CutsOffWhenDiskRunsLow(t *testing.T) {
+	identity := fakeIdentity{ip: netip.MustParseAddr("100.64.0.5"), pubKey: "real-peer-pubkey", fqdn: "peer.netbird"}
+	svc, _, meta, _ := newTestService(t, identity)
+	var checks int
+	svc.freeBytes = func() (uint64, error) {
+		checks++
+		if checks == 1 {
+			return DefaultMinFreeBytes, nil
+		}
+		return 0, nil
+	}
+
+	big := strings.Repeat("x", freeSpaceCheckEvery)
+	err := svc.Stream(newFakeStream("100.64.0.5",
+		startEvent("sess-1", "real-peer-pubkey", 80, 24),
+		outputEvent(big),
+		outputEvent("more"),
+		endEvent(0),
+	))
+	if st, ok := grpcstatus.FromError(err); !ok || st.Code() != codes.ResourceExhausted {
+		t.Fatalf("expected ResourceExhausted once the disk runs low, got %v", err)
+	}
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
+	if err != nil || len(sessions) != 1 || sessions[0].Status != recmeta.StatusFailed {
+		t.Fatalf("the cut-off session is marked failed: %v %v", err, sessions)
+	}
+}
+
+func TestStream_ByteLimitCountsEncodedBytes(t *testing.T) {
+	identity := fakeIdentity{ip: netip.MustParseAddr("100.64.0.5"), pubKey: "real-peer-pubkey", fqdn: "peer.netbird"}
+	svc, _, _, _ := newTestServiceWithLimits(t, identity, Limits{MaxSessionBytes: 400, MaxSessionDuration: time.Hour})
+
+	err := svc.Stream(newFakeStream("100.64.0.5",
+		startEvent("sess-1", "real-peer-pubkey", 80, 24),
+		outputEvent(strings.Repeat("\x01", 100)),
+		endEvent(0),
+	))
+	if st, ok := grpcstatus.FromError(err); !ok || st.Code() != codes.ResourceExhausted {
+		t.Fatalf("100 raw bytes escape to ~600 on disk and must exceed a 400-byte limit, got %v", err)
 	}
 }

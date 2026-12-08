@@ -62,17 +62,24 @@ func (h *sessionsHandler) authorize(w http.ResponseWriter, r *http.Request) (acc
 		util.WriteError(r.Context(), err, w)
 		return "", "", false
 	}
-	allowed, ctx, err := h.permissions.ValidateUserPermissions(r.Context(), userAuth.AccountId, userAuth.UserId, modules.Events, operations.Read)
-	if err != nil {
-		util.WriteError(ctx, status.NewPermissionValidationError(err), w)
-		return "", "", false
-	}
-	user, err := h.m.store.GetUserByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
-	if !allowed || err != nil || !viewerRoles[user.Role] {
-		util.WriteError(ctx, status.NewPermissionDeniedError(), w)
+	if err := h.mayView(r.Context(), userAuth.AccountId, userAuth.UserId); err != nil {
+		util.WriteError(r.Context(), err, w)
 		return "", "", false
 	}
 	return userAuth.AccountId, userAuth.UserId, true
+}
+
+// mayView checks that the user may watch the account's recordings.
+func (h *sessionsHandler) mayView(ctx context.Context, accountID, userID string) error {
+	allowed, ctx, err := h.permissions.ValidateUserPermissions(ctx, accountID, userID, modules.Events, operations.Read)
+	if err != nil {
+		return status.NewPermissionValidationError(err)
+	}
+	user, err := h.m.store.GetUserByUserID(ctx, store.LockingStrengthNone, userID)
+	if !allowed || err != nil || !viewerRoles[user.Role] {
+		return status.NewPermissionDeniedError()
+	}
+	return nil
 }
 
 func (h *sessionsHandler) list(w http.ResponseWriter, r *http.Request) {

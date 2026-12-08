@@ -1241,6 +1241,8 @@ func (g *BundleGenerator) maskSecrets() {
 			g.syncResponse.NetbirdConfig.Turns[i].Password = maskedValue
 		}
 	}
+
+	maskSSHRecording(g.syncResponse.NetbirdConfig)
 }
 
 func (g *BundleGenerator) addStateFile() error {
@@ -1765,6 +1767,8 @@ func anonymizeNetbirdConfig(config *mgmProto.NetbirdConfig, anonymizer *anonymiz
 			config.Flow.TokenSignature = "flow-token-signature-placeholder"
 		}
 	}
+
+	anonymizeSSHRecording(config, anonymizer)
 }
 
 func anonymizeSyncResponse(syncResponse *mgmProto.SyncResponse, anonymizer *anonymize.Anonymizer) error {

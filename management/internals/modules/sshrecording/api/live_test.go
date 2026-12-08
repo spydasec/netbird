@@ -82,6 +82,7 @@ func writeRecordingFixtureSession(t *testing.T, a *API, store *storage.Store, me
 	}); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
+	a.live.Begin(id)
 }
 
 func TestLiveSession_UnknownIDReturns404(t *testing.T) {

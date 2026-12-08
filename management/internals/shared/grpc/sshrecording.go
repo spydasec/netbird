@@ -8,6 +8,7 @@ import (
 
 type SSHRecordingConfigProvider interface {
 	Config(peerID string, peerGroups []string) *proto.SSHRecordingConfig
+	CheckRequirement(peerID string, peerGroups []string)
 }
 
 type sshRecordingProviderHolder struct {
@@ -22,7 +23,11 @@ func SetSSHRecordingConfigProvider(p SSHRecordingConfigProvider) {
 
 func applySSHRecordingConfig(peerID string, peerGroups []string, cfg *proto.NetbirdConfig) {
 	holder := sshRecordingProvider.Load()
-	if cfg == nil || holder == nil || holder.provider == nil {
+	if holder == nil || holder.provider == nil {
+		return
+	}
+	if cfg == nil {
+		holder.provider.CheckRequirement(peerID, peerGroups)
 		return
 	}
 	if rec := holder.provider.Config(peerID, peerGroups); rec != nil {

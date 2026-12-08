@@ -7,10 +7,15 @@ import (
 
 	"github.com/netbirdio/netbird/management/internals/modules/birddrop"
 	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
+	"github.com/netbirdio/netbird/management/server"
 )
 
 type groupsDeletedNotifier interface {
 	OnGroupsDeleted(fn func(ctx context.Context, accountID string, groupIDs []string))
+}
+
+type groupDeleteGuarded interface {
+	OnGroupDelete(guard server.GroupDeleteGuard)
 }
 
 func (s *BaseServer) BirdDropManager() *birddrop.Manager {
