@@ -228,7 +228,9 @@ func (s *BaseServer) APIHandler() http.Handler {
 	_ = CreateNamed(s, "http_ssh_recording", func() http.Handler {
 		apiRouter := s.ApiRouter()
 		if rec := s.SSHRecording(); rec != nil {
-			rec.RegisterHTTP(apiRouter)
+			if err := rec.RegisterHTTP(apiRouter); err != nil {
+				log.Fatalf("failed to register SSH recording endpoints: %v", err)
+			}
 		}
 		return apiRouter
 	})
