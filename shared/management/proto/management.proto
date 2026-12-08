@@ -413,6 +413,21 @@ message NetbirdConfig {
   // birddrop, when set, says whether the account allows this peer to use BirdDrop. Unset
   // means no decision: older management servers never send it.
   BirdDropConfig birddrop = 1000;
+
+  // sshRecording, when set, says whether this peer's SSH server must record sessions to
+  // management. Unset means no decision: older management servers never send it.
+  SSHRecordingConfig sshRecording = 1001;
+}
+
+// SSHRecordingConfig tells a peer whether to record its SSH sessions and where to.
+message SSHRecordingConfig {
+  // required means every SSH session must stream to url, and is refused when it cannot.
+  bool required = 1;
+  // url is management's address for the recording stream, e.g. https://netbird.example.com:443.
+  string url = 2;
+  // The token the peer sends as "Bearer tokenSignature.tokenPayload".
+  string tokenPayload = 3;
+  string tokenSignature = 4;
 }
 
 // BirdDropConfig is the account's BirdDrop decision for one peer.

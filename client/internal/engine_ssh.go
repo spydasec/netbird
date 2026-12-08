@@ -108,10 +108,9 @@ func (e *Engine) updateSSH(sshConf *mgmProto.SSHConfig) error {
 }
 
 func (e *Engine) initialAuthConfig() *sshauth.Config {
-	return &sshauth.Config{
-		RecorderAddr:   e.sshSessionRecorderAddr(),
-		BannerDisabled: e.config.DisableRecorderBanner,
-	}
+	cfg := &sshauth.Config{BannerDisabled: e.config.DisableRecorderBanner}
+	e.applyRecordingTarget(cfg)
+	return cfg
 }
 
 // updateSSHClientConfig updates the SSH client configuration with peer information
@@ -450,9 +449,9 @@ func (e *Engine) updateSSHServerAuth(sshAuth *mgmProto.SSHAuth) {
 		UserIDClaim:     sshAuth.GetUserIDClaim(),
 		AuthorizedUsers: authorizedUsers,
 		MachineUsers:    machineUsers,
-		RecorderAddr:    e.sshSessionRecorderAddr(),
 		BannerDisabled:  e.config.DisableRecorderBanner,
 	}
+	e.applyRecordingTarget(authConfig)
 
 	e.sshServer.UpdateSSHAuth(authConfig)
 }

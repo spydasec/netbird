@@ -344,6 +344,9 @@ func (s *BaseServer) Stop() error {
 
 	s.IntegratedValidator().Stop(ctx)
 	s.TrafficEvents().Stop()
+	if rec := s.SSHRecording(); rec != nil {
+		rec.Stop()
+	}
 	if s.GeoLocationManager() != nil {
 		_ = s.GeoLocationManager().Stop()
 	}

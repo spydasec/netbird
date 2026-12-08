@@ -2,17 +2,22 @@ package recording
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
+	"net/url"
 	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
+	"github.com/netbirdio/netbird/util/embeddedroots"
 )
 
 // dialTimeout bounds the recorder dial so an unreachable recorder fails fast.
@@ -53,14 +58,18 @@ type SessionStartInfo struct {
 	SourcePeerIP   string
 }
 
-// Dial opens a recording stream to addr and starts the session.
-func Dial(ctx context.Context, addr string, info SessionStartInfo) (*Session, error) {
+// Dial opens a recording stream and starts the session. Without a token, addr is a
+// recorder peer's "ip:port" on the NetBird network; with one, addr is management's URL
+// and the token authenticates the stream.
+func Dial(ctx context.Context, addr, token string, info SessionStartInfo) (*Session, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
 
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	target, opts, err := dialTarget(addr, token)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial recorder %s: %w", addr, err)
 	}
@@ -227,4 +236,43 @@ func (s *Session) Close(exitCode int32) {
 	if err := s.conn.Close(); err != nil {
 		log.Debugf("recording: close connection: %v", err)
 	}
+}
+
+func dialTarget(addr, token string) (string, []grpc.DialOption, error) {
+	if token == "" {
+		return addr, []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}, nil
+	}
+	u, err := url.Parse(addr)
+	if err != nil || u.Host == "" {
+		return "", nil, fmt.Errorf("invalid recording address %q", addr)
+	}
+	secure := u.Scheme == "https"
+	if !secure && u.Scheme != "http" {
+		return "", nil, fmt.Errorf("recording address %q must be http or https", addr)
+	}
+	creds := insecure.NewCredentials()
+	if secure {
+		roots, err := x509.SystemCertPool()
+		if err != nil || roots == nil {
+			roots = embeddedroots.Get()
+		}
+		creds = credentials.NewTLS(&tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12})
+	}
+	return u.Host, []grpc.DialOption{
+		grpc.WithTransportCredentials(creds),
+		grpc.WithPerRPCCredentials(bearerToken{value: token, secure: secure}),
+	}, nil
+}
+
+type bearerToken struct {
+	value  string
+	secure bool
+}
+
+func (b bearerToken) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"authorization": b.value}, nil
+}
+
+func (b bearerToken) RequireTransportSecurity() bool {
+	return b.secure
 }

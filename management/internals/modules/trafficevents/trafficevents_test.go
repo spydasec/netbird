@@ -25,6 +25,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	flowproto "github.com/netbirdio/netbird/flow/proto"
+	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
 	"github.com/netbirdio/netbird/management/server/activity"
 	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
@@ -130,7 +131,7 @@ func expectInitiator(t *testing.T, stream flowproto.FlowService_EventsClient) {
 
 func (f *fixture) tokenFor(t *testing.T, peerID string) string {
 	t.Helper()
-	payload, signature, err := f.module.Flow.signer.issue(peerID)
+	payload, signature, err := f.module.Flow.signer.Issue(peerID)
 	require.NoError(t, err)
 	return "Bearer " + signature + "." + payload
 }
@@ -264,23 +265,28 @@ func TestReceiver_RefusesPeersNotLogged(t *testing.T) {
 }
 
 func TestToken_Expires(t *testing.T) {
-	signer, err := newTokenSigner("key")
+	signer, err := peertoken.NewSigner("key", tokenDomain)
 	require.NoError(t, err)
-	payload, signature, err := signer.issue("peer")
+	payload, signature, err := signer.Issue("peer")
 	require.NoError(t, err)
 
-	claims, err := signer.verify("Bearer " + signature + "." + payload)
+	claims, err := signer.Verify("Bearer " + signature + "." + payload)
 	require.NoError(t, err)
 	assert.Equal(t, "peer", claims.PeerID)
 
-	signer.now = func() time.Time { return time.Now().Add(tokenTTL + time.Minute) }
-	_, err = signer.verify("Bearer " + signature + "." + payload)
-	assert.ErrorIs(t, err, errInvalidToken, "an expired token is refused")
+	signer.SetClock(func() time.Time { return time.Now().Add(peertoken.TTL + time.Minute) })
+	_, err = signer.Verify("Bearer " + signature + "." + payload)
+	assert.ErrorIs(t, err, peertoken.ErrInvalidToken, "an expired token is refused")
 
-	other, err := newTokenSigner("other-key")
+	other, err := peertoken.NewSigner("other-key", tokenDomain)
 	require.NoError(t, err)
-	_, err = other.verify("Bearer " + signature + "." + payload)
-	assert.ErrorIs(t, err, errInvalidToken, "a token signed with another key is refused")
+	_, err = other.Verify("Bearer " + signature + "." + payload)
+	assert.ErrorIs(t, err, peertoken.ErrInvalidToken, "a token signed with another key is refused")
+
+	otherService, err := peertoken.NewSigner("key", "another-service")
+	require.NoError(t, err)
+	_, err = otherService.Verify("Bearer " + signature + "." + payload)
+	assert.ErrorIs(t, err, peertoken.ErrInvalidToken, "a token for one service is refused by another")
 }
 
 func TestFlowConfig(t *testing.T) {
@@ -299,7 +305,7 @@ func TestFlowConfig(t *testing.T) {
 	assert.True(t, cfg.Enabled, "peers in a logged group log")
 	assert.True(t, cfg.Counters)
 	assert.Equal(t, "https://netbird.example.com:443", cfg.Url)
-	claims, err := p.signer.verify("Bearer " + cfg.TokenSignature + "." + cfg.TokenPayload)
+	claims, err := p.signer.Verify("Bearer " + cfg.TokenSignature + "." + cfg.TokenPayload)
 	require.NoError(t, err, "the issued token verifies")
 	assert.Equal(t, f.alpha.ID, claims.PeerID)
 

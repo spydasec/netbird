@@ -59,8 +59,14 @@ type Authorizer struct {
 	// consulted by any authorization decision.
 	sessionDisplayNames map[[sessionPubKeyLen]byte]string
 
-	// recorderAddr is the recorder "ip:port", or "" if disabled.
+	// recorderAddr is the recorder "ip:port" or management URL, or "" if disabled.
 	recorderAddr string
+
+	// recorderToken authenticates the recording stream to management.
+	recorderToken string
+
+	// recordingForced requires recording even without recorderAddr.
+	recordingForced bool
 
 	// bannerDisabled hides the recording banner.
 	bannerDisabled bool
@@ -85,8 +91,16 @@ type Config struct {
 	// user identities. Populated for VNC; ignored on the SSH side.
 	SessionPubKeys []SessionPubKey
 
-	// RecorderAddr is the recorder "ip:port", or "" if disabled.
+	// RecorderAddr is the recorder "ip:port", or management's URL when RecorderToken is
+	// set; "" if disabled.
 	RecorderAddr string
+
+	// RecorderToken authenticates the recording stream to management, as "Bearer ...".
+	RecorderToken string
+
+	// RequireRecording makes recording required even without RecorderAddr, so sessions
+	// are refused rather than run unrecorded.
+	RequireRecording bool
 
 	// BannerDisabled hides the recording banner.
 	BannerDisabled bool
@@ -137,6 +151,8 @@ func (a *Authorizer) Update(config *Config) {
 		a.sessionPubKeys = make(map[[sessionPubKeyLen]byte]sshuserhash.UserIDHash)
 		a.sessionDisplayNames = make(map[[sessionPubKeyLen]byte]string)
 		a.recorderAddr = ""
+		a.recorderToken = ""
+		a.recordingForced = false
 		a.bannerDisabled = false
 		log.Info("session authorization cleared")
 		return
@@ -189,14 +205,16 @@ func (a *Authorizer) Update(config *Config) {
 	a.sessionPubKeys = sessionPubKeys
 	a.sessionDisplayNames = sessionDisplayNames
 	a.recorderAddr = config.RecorderAddr
+	a.recorderToken = config.RecorderToken
+	a.recordingForced = config.RequireRecording
 	a.bannerDisabled = config.BannerDisabled
 
 	log.Debugf("session auth: updated with %d authorized users, %d machine user mappings, %d session pubkeys, recording %s",
-		len(config.AuthorizedUsers), len(machineUsers), len(sessionPubKeys), recordingStateLabel(config.RecorderAddr))
+		len(config.AuthorizedUsers), len(machineUsers), len(sessionPubKeys), recordingStateLabel(config.RecorderAddr != "" || config.RequireRecording))
 }
 
-func recordingStateLabel(recorderAddr string) string {
-	if recorderAddr == "" {
+func recordingStateLabel(required bool) string {
+	if !required {
 		return "off"
 	}
 	return "on"
@@ -234,7 +252,7 @@ func (a *Authorizer) Authorize(jwtUserID, osUsername string) (*Decision, error) 
 
 // decision builds a granted Decision; recording is server-wide. Caller must hold a.mu (read).
 func (a *Authorizer) decision(message string) *Decision {
-	if a.recorderAddr == "" {
+	if !a.recordingRequiredLocked() {
 		return &Decision{Message: message}
 	}
 	return &Decision{Message: message, RequireRecording: true, RecorderAddr: a.recorderAddr}
@@ -245,7 +263,18 @@ func (a *Authorizer) decision(message string) *Decision {
 func (a *Authorizer) RecordingRequired() (required bool, recorderAddr string) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.recorderAddr != "", a.recorderAddr
+	return a.recordingRequiredLocked(), a.recorderAddr
+}
+
+// RecorderToken returns the token for the recording stream, or "" for a recorder peer.
+func (a *Authorizer) RecorderToken() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.recorderToken
+}
+
+func (a *Authorizer) recordingRequiredLocked() bool {
+	return a.recorderAddr != "" || a.recordingForced
 }
 
 // LoginBanner returns the recording banner, or "" if not shown.
@@ -253,7 +282,7 @@ func (a *Authorizer) LoginBanner() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
-	if a.recorderAddr == "" || a.bannerDisabled {
+	if !a.recordingRequiredLocked() || a.bannerDisabled {
 		return ""
 	}
 	return loginBannerMessage
@@ -314,12 +343,14 @@ func (a *Authorizer) Config() *Config {
 	}
 
 	return &Config{
-		UserIDClaim:     a.userIDClaim,
-		AuthorizedUsers: slices.Clone(a.authorizedUsers),
-		MachineUsers:    machineUsers,
-		SessionPubKeys:  sessionPubKeys,
-		RecorderAddr:    a.recorderAddr,
-		BannerDisabled:  a.bannerDisabled,
+		UserIDClaim:      a.userIDClaim,
+		AuthorizedUsers:  slices.Clone(a.authorizedUsers),
+		MachineUsers:     machineUsers,
+		SessionPubKeys:   sessionPubKeys,
+		RecorderAddr:     a.recorderAddr,
+		RecorderToken:    a.recorderToken,
+		RequireRecording: a.recordingForced,
+		BannerDisabled:   a.bannerDisabled,
 	}
 }
 

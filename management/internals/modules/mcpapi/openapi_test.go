@@ -109,6 +109,13 @@ var notExposed = []struct {
 		},
 	},
 	{
+		reason: "SSH session recording settings decide which peers' terminal output is stored; they stay a deliberate change in the dashboard.",
+		operations: []string{
+			"GET /api/ssh-recording/settings",
+			"PUT /api/ssh-recording/settings",
+		},
+	},
+	{
 		reason: "A deployment may guard account deletion with middleware on the root router, as NetBird Cloud does for MSP tenants, and in-process dispatch does not pass through that router.",
 		operations: []string{
 			"DELETE /api/accounts/{accountId}",

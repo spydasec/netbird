@@ -5306,6 +5306,24 @@ components:
         - id
         - input_per_1k
         - output_per_1k
+    SSHRecordingSettings:
+      type: object
+      description: |
+        Account-wide SSH session recording. Peers in the listed groups record every SSH session to management, and refuse sessions they cannot record. Only terminal output is recorded, never keystrokes.
+      properties:
+        enabled:
+          type: boolean
+          description: Whether peers of the listed groups must record their SSH sessions.
+          example: true
+        groups:
+          type: array
+          description: Peer groups whose SSH sessions are recorded. At least one is required when enabled.
+          items:
+            type: string
+          example: [ "ch8i4ug6lnn4g9hqv7m0" ]
+      required:
+        - enabled
+        - groups
     BirdDropSettings:
       type: object
       description: |
@@ -15197,6 +15215,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BirdDropSettings'
+        '400':
+          "$ref": "#/components/responses/bad_request"
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+  /api/ssh-recording/settings:
+    get:
+      summary: Get SSH session recording settings
+      description: Returns the account's SSH session recording settings.
+      tags: [ Accounts ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      responses:
+        '200':
+          description: SSH session recording settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSHRecordingSettings'
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+    put:
+      summary: Update SSH session recording settings
+      description: Requires SSH session recording for the listed peer groups, or turns it off.
+      tags: [ Accounts ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SSHRecordingSettings'
+      responses:
+        '200':
+          description: Updated SSH session recording settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSHRecordingSettings'
         '400':
           "$ref": "#/components/responses/bad_request"
         '401':

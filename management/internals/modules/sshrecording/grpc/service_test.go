@@ -196,7 +196,7 @@ func newTestServiceWithLimits(t *testing.T, identity IdentityResolver, limits Li
 	logger.SetOutput(io.Discard)
 
 	liveHub := live.NewHub()
-	return New(identity, store, meta, gcm, liveHub, logger, limits), store, meta, liveHub
+	return New(IPAuthenticator{Resolver: identity}, store, meta, gcm, liveHub, logger, limits), store, meta, liveHub
 }
 
 func TestStream_RejectsMismatchedClaimedPeerID(t *testing.T) {

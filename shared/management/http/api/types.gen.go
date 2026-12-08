@@ -5385,6 +5385,15 @@ type RulePortRange struct {
 	Start int `json:"start"`
 }
 
+// SSHRecordingSettings Account-wide SSH session recording. Peers in the listed groups record every SSH session to management, and refuse sessions they cannot record. Only terminal output is recorded, never keystrokes.
+type SSHRecordingSettings struct {
+	// Enabled Whether peers of the listed groups must record their SSH sessions.
+	Enabled bool `json:"enabled"`
+
+	// Groups Peer groups whose SSH sessions are recorded. At least one is required when enabled.
+	Groups []string `json:"groups"`
+}
+
 // ScimIntegration defines model for ScimIntegration.
 type ScimIntegration struct {
 	// AuthToken SCIM API token (full on creation, masked otherwise)
@@ -6853,6 +6862,9 @@ type PostApiSetupKeysJSONRequestBody = CreateSetupKeyRequest
 
 // PutApiSetupKeysKeyIdJSONRequestBody defines body for PutApiSetupKeysKeyId for application/json ContentType.
 type PutApiSetupKeysKeyIdJSONRequestBody = SetupKeyRequest
+
+// PutApiSshRecordingSettingsJSONRequestBody defines body for PutApiSshRecordingSettings for application/json ContentType.
+type PutApiSshRecordingSettingsJSONRequestBody = SSHRecordingSettings
 
 // PostApiUsersJSONRequestBody defines body for PostApiUsers for application/json ContentType.
 type PostApiUsersJSONRequestBody = UserCreateRequest

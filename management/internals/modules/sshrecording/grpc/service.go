@@ -44,6 +44,21 @@ type IdentityResolver interface {
 	IdentityForIP(ip netip.Addr) (pubKey, fqdn string, ok bool)
 }
 
+type Identity struct {
+	AccountID string
+	PeerID    string
+	Name      string
+	IP        string
+}
+
+type Authenticator interface {
+	Authenticate(ctx context.Context, claimedPeerID string) (Identity, error)
+}
+
+type IPAuthenticator struct {
+	Resolver IdentityResolver
+}
+
 type Limits struct {
 	MaxSessionBytes       int64
 	MaxSessionDuration    time.Duration
@@ -57,24 +72,18 @@ type Limits struct {
 type Service struct {
 	recorderproto.UnimplementedRecorderServiceServer
 
-	identity IdentityResolver
-	storage  *storage.Store
-	meta     metadata.Store
-	gcm      cipher.AEAD
-	live     *live.Hub
-	logger   *log.Logger
-	limits   Limits
+	auth    Authenticator
+	storage *storage.Store
+	meta    metadata.Store
+	gcm     cipher.AEAD
+	live    *live.Hub
+	logger  *log.Logger
+	limits  Limits
 
 	sessionSlots chan struct{}
 
 	peerSlotsMu sync.Mutex
 	peerSlots   map[string]int
-}
-
-type resolvedIdentity struct {
-	peerID string
-	ip     netip.Addr
-	name   string
 }
 
 type recordingSession struct {
@@ -124,10 +133,10 @@ func (l Limits) withDefaults() Limits {
 	return l
 }
 
-func New(identity IdentityResolver, store *storage.Store, meta metadata.Store, gcm cipher.AEAD, liveHub *live.Hub, logger *log.Logger, limits Limits) *Service {
+func New(auth Authenticator, store *storage.Store, meta metadata.Store, gcm cipher.AEAD, liveHub *live.Hub, logger *log.Logger, limits Limits) *Service {
 	limits = limits.withDefaults()
 	return &Service{
-		identity:     identity,
+		auth:         auth,
 		storage:      store,
 		meta:         meta,
 		gcm:          gcm,
@@ -173,7 +182,7 @@ func (s *Service) Stream(stream recorderproto.RecorderService_StreamServer) erro
 		return status.Error(codes.InvalidArgument, "first message must be SessionStart")
 	}
 
-	identity, err := s.verifyIdentity(ctx, start.GetClaimedPeerId())
+	identity, err := s.auth.Authenticate(ctx, start.GetClaimedPeerId())
 	if err != nil {
 		s.logger.Warnf("recorder: rejecting session %s: %v", start.GetSessionId(), err)
 		return status.Error(codes.PermissionDenied, err.Error())
@@ -187,11 +196,11 @@ func (s *Service) Stream(stream recorderproto.RecorderService_StreamServer) erro
 	}
 	defer func() { <-s.sessionSlots }()
 
-	if !s.acquirePeerSlot(identity.peerID) {
-		s.logger.Warnf("recorder: rejecting session %s: peer %s is at its per-peer concurrent session limit", start.GetSessionId(), identity.peerID)
+	if !s.acquirePeerSlot(identity.PeerID) {
+		s.logger.Warnf("recorder: rejecting session %s: peer %s is at its per-peer concurrent session limit", start.GetSessionId(), identity.PeerID)
 		return status.Error(codes.ResourceExhausted, "producer is at its per-peer concurrent session limit")
 	}
-	defer s.releasePeerSlot(identity.peerID)
+	defer s.releasePeerSlot(identity.PeerID)
 
 	sess, err := s.openSession(ctx, start, identity)
 	if err != nil {
@@ -202,34 +211,34 @@ func (s *Service) Stream(stream recorderproto.RecorderService_StreamServer) erro
 	return sess.run(stream)
 }
 
-// verifyIdentity ensures claimedPeerID matches the tunnel source, preventing spoofed attribution
-func (s *Service) verifyIdentity(ctx context.Context, claimedPeerID string) (resolvedIdentity, error) {
+// Authenticate ensures claimedPeerID matches the tunnel source, preventing spoofed attribution.
+func (a IPAuthenticator) Authenticate(ctx context.Context, claimedPeerID string) (Identity, error) {
 	if claimedPeerID == "" {
-		return resolvedIdentity{}, fmt.Errorf("claimed_peer_id is empty")
+		return Identity{}, fmt.Errorf("claimed_peer_id is empty")
 	}
 
 	p, ok := peer.FromContext(ctx)
 	if !ok || p.Addr == nil {
-		return resolvedIdentity{}, fmt.Errorf("no peer address in stream context")
+		return Identity{}, fmt.Errorf("no peer address in stream context")
 	}
 	tcpAddr, ok := p.Addr.(*net.TCPAddr)
 	if !ok {
-		return resolvedIdentity{}, fmt.Errorf("unexpected peer address type %T", p.Addr)
+		return Identity{}, fmt.Errorf("unexpected peer address type %T", p.Addr)
 	}
 	ip, ok := netip.AddrFromSlice(tcpAddr.IP)
 	if !ok {
-		return resolvedIdentity{}, fmt.Errorf("invalid peer IP %v", tcpAddr.IP)
+		return Identity{}, fmt.Errorf("invalid peer IP %v", tcpAddr.IP)
 	}
 	ip = ip.Unmap()
 
-	resolvedPeerID, fqdn, ok := s.identity.IdentityForIP(ip)
+	resolvedPeerID, fqdn, ok := a.Resolver.IdentityForIP(ip)
 	if !ok {
-		return resolvedIdentity{}, fmt.Errorf("no known peer identity for tunnel source %s", ip)
+		return Identity{}, fmt.Errorf("no known peer identity for tunnel source %s", ip)
 	}
 	if resolvedPeerID != claimedPeerID {
-		return resolvedIdentity{}, fmt.Errorf("claimed peer id %q does not match resolved identity %q for %s", claimedPeerID, resolvedPeerID, ip)
+		return Identity{}, fmt.Errorf("claimed peer id %q does not match resolved identity %q for %s", claimedPeerID, resolvedPeerID, ip)
 	}
-	return resolvedIdentity{peerID: resolvedPeerID, ip: ip, name: fqdn}, nil
+	return Identity{PeerID: resolvedPeerID, IP: ip.String(), Name: fqdn}, nil
 }
 
 // sanitizeTermSize falls back to the default size if cols/rows are zero or too large.
@@ -243,7 +252,7 @@ func sanitizeTermSize(cols, rows uint32) (uint32, uint32) {
 	return cols, rows
 }
 
-func (s *Service) openSession(ctx context.Context, start *recorderproto.SessionStart, identity resolvedIdentity) (*recordingSession, error) {
+func (s *Service) openSession(ctx context.Context, start *recorderproto.SessionStart, identity Identity) (*recordingSession, error) {
 	sessionID := storage.NewSessionID()
 
 	file, path, err := s.storage.CreateWriter(sessionID)
@@ -265,9 +274,10 @@ func (s *Service) openSession(ctx context.Context, start *recorderproto.SessionS
 
 	meta := &metadata.Session{
 		ID:             sessionID,
-		PeerID:         identity.peerID,
-		PeerName:       identity.name,
-		PeerIP:         identity.ip.String(),
+		AccountID:      identity.AccountID,
+		PeerID:         identity.PeerID,
+		PeerName:       identity.Name,
+		PeerIP:         identity.IP,
 		SourcePeerID:   start.GetSourcePeerId(),
 		SourcePeerName: start.GetSourcePeerName(),
 		SourcePeerIP:   start.GetSourcePeerIp(),

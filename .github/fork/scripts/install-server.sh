@@ -511,6 +511,9 @@ ${mcp_tools_line}
 # Days traffic events are kept (default 30)
 # NB_TRAFFIC_EVENTS_RETENTION_DAYS=30
 
+# Days SSH session recordings are kept (default 30)
+# NB_SSH_RECORDING_RETENTION_DAYS=30
+
 # Timeout of calls to the identity provider (default 10s)
 # NB_IDP_TIMEOUT=10s${proxy_ports}
 EOF

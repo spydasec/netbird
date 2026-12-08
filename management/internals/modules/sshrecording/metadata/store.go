@@ -21,6 +21,7 @@ type Engine string
 
 type Session struct {
 	ID             string
+	AccountID      string
 	PeerID         string
 	PeerName       string
 	PeerIP         string
@@ -39,12 +40,13 @@ type Session struct {
 }
 
 type ListFilter struct {
-	Query    string
-	Statuses []string
-	After    time.Time
-	Before   time.Time
-	Limit    int
-	Offset   int
+	AccountID string
+	Query     string
+	Statuses  []string
+	After     time.Time
+	Before    time.Time
+	Limit     int
+	Offset    int
 }
 
 type Store interface {

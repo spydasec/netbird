@@ -6,6 +6,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
 	"github.com/netbirdio/netbird/management/server/types"
 	"github.com/netbirdio/netbird/shared/management/proto"
 )
@@ -14,7 +15,7 @@ const flowInterval = 10 * time.Second
 
 type FlowConfigProvider struct {
 	url    string
-	signer *tokenSigner
+	signer *peertoken.Signer
 }
 
 func (p *FlowConfigProvider) FlowConfig(peerID string, peerGroups []string, extra *types.ExtraSettings) *proto.FlowConfig {
@@ -27,7 +28,7 @@ func (p *FlowConfigProvider) FlowConfig(peerID string, peerGroups []string, extr
 		return cfg
 	}
 
-	payload, signature, err := p.signer.issue(peerID)
+	payload, signature, err := p.signer.Issue(peerID)
 	if err != nil {
 		log.Errorf("failed to issue traffic events token for peer %s: %v", peerID, err)
 		return cfg

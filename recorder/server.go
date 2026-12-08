@@ -215,7 +215,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	liveHub := live.NewHub()
 
-	svc := recordergrpc.New(embedClient, s.storage, s.meta, s.gcm, liveHub, s.logger, recordergrpc.Limits{
+	svc := recordergrpc.New(recordergrpc.IPAuthenticator{Resolver: embedClient}, s.storage, s.meta, s.gcm, liveHub, s.logger, recordergrpc.Limits{
 		MaxSessionBytes:       s.cfg.MaxSessionBytes,
 		MaxSessionDuration:    s.cfg.MaxSessionDuration,
 		MaxConcurrentSessions: s.cfg.MaxConcurrentSessions,

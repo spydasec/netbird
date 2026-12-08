@@ -28,6 +28,7 @@ func SetFlowConfigProvider(p FlowConfigProvider) {
 func extendNetBirdConfig(peerID string, peerGroups []string, cfg *proto.NetbirdConfig, extra *types.ExtraSettings) *proto.NetbirdConfig {
 	cfg = integrationsConfig.ExtendNetBirdConfig(peerID, peerGroups, cfg, extra)
 	applyBirdDropConfig(peerID, peerGroups, cfg)
+	applySSHRecordingConfig(peerID, peerGroups, cfg)
 	holder := flowConfigProvider.Load()
 	if cfg == nil || holder == nil || holder.provider == nil {
 		return cfg

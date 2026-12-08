@@ -297,6 +297,9 @@ type Engine struct {
 
 	networkMonitor *networkmonitor.NetworkMonitor
 
+	// sshRecording is management's SSH recording decision
+	sshRecording atomic.Pointer[mgmProto.SSHRecordingConfig]
+
 	sshServer      sshServer
 	vncSrv         vncServer
 	approvalBroker *approval.Broker
@@ -723,6 +726,7 @@ func (e *Engine) Start(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) 
 
 	e.started = true
 	e.statusRecorder.ResetBirdDropAllowed()
+	e.sshRecording.Store(nil)
 
 	// Tear down any partially-initialized state on a failed start. Cancel the
 	// run context first so goroutines started before the failure (connMgr,
@@ -1331,6 +1335,10 @@ func (e *Engine) updateNetbirdConfig(wCfg *mgmProto.NetbirdConfig) error {
 
 	if bd := wCfg.GetBirddrop(); bd != nil {
 		e.statusRecorder.SetBirdDropAllowed(bd.GetAllowed())
+	}
+
+	if rec := wCfg.GetSshRecording(); rec != nil {
+		e.updateSSHRecording(rec)
 	}
 
 	e.handleMetricsUpdate(wCfg.GetMetrics())

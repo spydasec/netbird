@@ -14,12 +14,16 @@ import (
 	"gorm.io/gorm"
 
 	flowproto "github.com/netbirdio/netbird/flow/proto"
+	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/store"
 )
 
 const (
+	// tokenDomain keeps traffic events tokens from being accepted by other services.
+	tokenDomain = "netbird-traffic-events-token-v1"
+
 	EnvRetentionDays     = "NB_TRAFFIC_EVENTS_RETENTION_DAYS"
 	defaultRetentionDays = 30
 	cleanupInterval      = time.Hour
@@ -60,7 +64,7 @@ func New(cfg Config, st store.Store, eventStore activity.Store, groups peerGroup
 	if err != nil {
 		return nil, err
 	}
-	signer, err := newTokenSigner(cfg.StoreEncryptionKey)
+	signer, err := peertoken.NewSigner(cfg.StoreEncryptionKey, tokenDomain)
 	if err != nil {
 		return nil, err
 	}

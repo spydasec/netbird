@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	flowproto "github.com/netbirdio/netbird/flow/proto"
+	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/store"
 )
@@ -35,7 +36,7 @@ type receiver struct {
 	store    store.Store
 	settings *SettingsManager
 	groups   peerGroupsReader
-	signer   *tokenSigner
+	signer   *peertoken.Signer
 	enricher *enricher
 	events   *eventStore
 
@@ -153,7 +154,7 @@ func (r *receiver) authenticate(ctx context.Context) (*nbpeer.Peer, error) {
 	if len(values) != 1 {
 		return nil, status.Error(codes.Unauthenticated, "missing traffic events token")
 	}
-	claims, err := r.signer.verify(values[0])
+	claims, err := r.signer.Verify(values[0])
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, err.Error())
 	}
@@ -165,21 +166,9 @@ func (r *receiver) authenticate(ctx context.Context) (*nbpeer.Peer, error) {
 }
 
 func (r *receiver) authorize(ctx context.Context, accountID, peerID string) (*nbpeer.Peer, error) {
-	peer, err := r.store.GetPeerByID(ctx, store.LockingStrengthNone, accountID, peerID)
+	peer, err := peertoken.ActivePeer(ctx, r.store, accountID, peerID)
 	if err != nil {
-		return nil, status.Error(codes.PermissionDenied, "unknown peer")
-	}
-	if peer.Status != nil && (peer.Status.RequiresApproval || peer.Status.LoginExpired) {
-		return nil, status.Error(codes.PermissionDenied, "peer is pending approval or its login expired")
-	}
-	if peer.UserID != "" {
-		user, err := r.store.GetUserByUserID(ctx, store.LockingStrengthNone, peer.UserID)
-		if err != nil {
-			return nil, status.Error(codes.PermissionDenied, "unknown peer owner")
-		}
-		if user.Blocked || user.PendingApproval {
-			return nil, status.Error(codes.PermissionDenied, "peer owner is blocked or pending approval")
-		}
+		return nil, status.Error(codes.PermissionDenied, err.Error())
 	}
 
 	extra, err := r.settings.GetExtraSettings(ctx, accountID)

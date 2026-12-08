@@ -54,6 +54,16 @@ func (s *Server) recordingRequired() (required bool, recorderAddr string) {
 	return authorizer.RecordingRequired()
 }
 
+func (s *Server) recorderToken() string {
+	s.mu.RLock()
+	authorizer := s.authorizer
+	s.mu.RUnlock()
+	if authorizer == nil {
+		return ""
+	}
+	return authorizer.RecorderToken()
+}
+
 func denyRecordingRequired(logger *log.Entry, session ssh.Session) {
 	if _, err := fmt.Fprint(session.Stderr(), recordingRequiredDeniedMessage); err != nil {
 		logger.Debugf(errWriteSession, err)
@@ -130,7 +140,7 @@ func (s *Server) startRecordingIfRequired(logger *log.Entry, session ssh.Session
 	srcIP := sourceIP(session.RemoteAddr())
 	sourcePeerID, sourcePeerName := s.resolveSourcePeerIdentity(srcIP)
 
-	recSession, err := recording.Dial(session.Context(), recorderAddr, recording.SessionStartInfo{
+	recSession, err := recording.Dial(session.Context(), recorderAddr, s.recorderToken(), recording.SessionStartInfo{
 		SessionID:      sessionID,
 		ClaimedPeerID:  s.ownPeerID,
 		JWTUserIDHash:  userHash.String(),
