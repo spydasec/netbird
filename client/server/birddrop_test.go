@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -322,6 +323,7 @@ func clearBirdDropState() {
 	birdDrop.enabled = false
 	birdDrop.activeSends = 0
 	birdDrop.idleTimer = nil
+	birdDrop.watchDecision = sync.Once{}
 	birdDrop.mu.Unlock()
 
 	if timer != nil {

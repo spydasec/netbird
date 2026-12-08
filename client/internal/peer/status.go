@@ -271,6 +271,8 @@ func (s *StatusChangeSubscription) deliver(snapshot *routerSnapshot, block bool)
 // every private-service request) don't contend against each other.
 // Pure read methods take RLock; anything that mutates state takes Lock.
 type Status struct {
+	birdDrop birdDropDecision
+
 	mux       sync.RWMutex
 	muxRelays sync.RWMutex
 	peers     map[string]State

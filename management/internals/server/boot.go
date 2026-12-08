@@ -25,6 +25,7 @@ import (
 	"github.com/netbirdio/netbird/encryption"
 	"github.com/netbirdio/netbird/formatter/hook"
 	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
+	"github.com/netbirdio/netbird/management/internals/modules/birddrop"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
 	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
 	proxyactivity "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity"
@@ -218,6 +219,12 @@ func (s *BaseServer) APIHandler() http.Handler {
 		return apiRouter
 	})
 
+	_ = CreateNamed(s, "http_birddrop", func() http.Handler {
+		apiRouter := s.ApiRouter()
+		birddrop.RegisterEndpoints(s.BirdDropManager(), apiRouter)
+		return apiRouter
+	})
+
 	_ = CreateNamed(s, "http_traffic_events", func() http.Handler {
 		apiRouter := s.ApiRouter()
 		s.TrafficEvents().RegisterHTTP(apiRouter)
@@ -337,6 +344,7 @@ func (s *BaseServer) GRPCServer() *grpc.Server {
 		registerExtensions(gRPCAPIHandler, s.grpcExtensions)
 
 		s.TrafficEvents().RegisterGRPC(gRPCAPIHandler)
+		s.BirdDropManager()
 
 		return gRPCAPIHandler
 	})

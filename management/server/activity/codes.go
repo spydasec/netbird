@@ -340,6 +340,13 @@ const (
 	// TrafficEventsCountersDisabled indicates that a user disabled packet and byte counters in traffic events
 	TrafficEventsCountersDisabled Activity = 10205
 
+	// BirdDropEnabled indicates that a user allowed BirdDrop between peers of chosen groups
+	BirdDropEnabled Activity = 10210
+	// BirdDropDisabled indicates that a user turned BirdDrop off for the account
+	BirdDropDisabled Activity = 10211
+	// BirdDropGroupsUpdated indicates that a user changed the groups allowed to use BirdDrop
+	BirdDropGroupsUpdated Activity = 10212
+
 	// AccountPQMLKEMModeUpdated indicates that a user changed the minimum ML-KEM post-quantum mode of the account
 	AccountPQMLKEMModeUpdated Activity = 149
 
@@ -532,10 +539,14 @@ var activityMap = map[Activity]Code{
 	TrafficEventsGroupRemoved:     {"Traffic events group removed", "account.settings.extra.flow.group.remove"},
 	TrafficEventsCountersEnabled:  {"Traffic events counters enabled", "account.settings.extra.flow.counters.enable"},
 	TrafficEventsCountersDisabled: {"Traffic events counters disabled", "account.settings.extra.flow.counters.disable"},
-	CloudCredentialRequested:      {"Cloud credentials requested", "cloud_credentials.request"},
-	CloudAccessAllowed:            {"Cloud access allowed", "cloud_credentials.allow"},
-	CloudAccessDenied:             {"Cloud access denied", "cloud_credentials.deny"},
-	CloudCredentialsIssued:        {"Cloud credentials issued", "cloud_credentials.issue"},
+
+	BirdDropEnabled:          {"BirdDrop enabled", "account.setting.birddrop.enable"},
+	BirdDropDisabled:         {"BirdDrop disabled", "account.setting.birddrop.disable"},
+	BirdDropGroupsUpdated:    {"BirdDrop groups updated", "account.setting.birddrop.groups.update"},
+	CloudCredentialRequested: {"Cloud credentials requested", "cloud_credentials.request"},
+	CloudAccessAllowed:       {"Cloud access allowed", "cloud_credentials.allow"},
+	CloudAccessDenied:        {"Cloud access denied", "cloud_credentials.deny"},
+	CloudCredentialsIssued:   {"Cloud credentials issued", "cloud_credentials.issue"},
 
 	AccountMetricsPushEnabled:                     {"Account metrics push enabled", "account.setting.metrics.push.enable"},
 	AccountMetricsPushDisabled:                    {"Account metrics push disabled", "account.setting.metrics.push.disable"},

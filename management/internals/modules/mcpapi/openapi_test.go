@@ -102,6 +102,13 @@ var notExposed = []struct {
 	operations []string
 }{
 	{
+		reason: "BirdDrop a port between peer groups; it stays a deliberate change in the dashboard.",
+		operations: []string{
+			"GET /api/birddrop/settings",
+			"PUT /api/birddrop/settings",
+		},
+	},
+	{
 		reason: "A deployment may guard account deletion with middleware on the root router, as NetBird Cloud does for MSP tenants, and in-process dispatch does not pass through that router.",
 		operations: []string{
 			"DELETE /api/accounts/{accountId}",

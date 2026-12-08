@@ -646,6 +646,7 @@ func (am *DefaultAccountManager) DeleteGroups(ctx context.Context, accountID, us
 	for _, group := range deletedGroups {
 		am.StoreEvent(ctx, userID, group.ID, accountID, activity.GroupDeleted, group.EventMeta())
 	}
+	am.runGroupsDeletedHooks(ctx, accountID, groupIDsToDelete)
 
 	affected := make(affectedPeerSet)
 	affected.add(snap.Expand(ctx, accountID, change))
@@ -969,6 +970,9 @@ func isGroupLinkedToPolicy(ctx context.Context, transaction store.Store, account
 	}
 
 	for _, policy := range policies {
+		if isManagedPolicyID(policy.ID) {
+			continue
+		}
 		for _, rule := range policy.Rules {
 			if slices.Contains(rule.Sources, groupID) || slices.Contains(rule.Destinations, groupID) {
 				return true, policy

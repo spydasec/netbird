@@ -722,6 +722,7 @@ func (e *Engine) Start(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) 
 	}
 
 	e.started = true
+	e.statusRecorder.ResetBirdDropAllowed()
 
 	// Tear down any partially-initialized state on a failed start. Cancel the
 	// run context first so goroutines started before the failure (connMgr,
@@ -1326,6 +1327,10 @@ func (e *Engine) updateNetbirdConfig(wCfg *mgmProto.NetbirdConfig) error {
 
 	if err := e.handleFlowUpdate(wCfg.GetFlow()); err != nil {
 		return fmt.Errorf("handle the flow configuration: %w", err)
+	}
+
+	if bd := wCfg.GetBirddrop(); bd != nil {
+		e.statusRecorder.SetBirdDropAllowed(bd.GetAllowed())
 	}
 
 	e.handleMetricsUpdate(wCfg.GetMetrics())

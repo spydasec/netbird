@@ -30,7 +30,7 @@ func (s *BaseServer) TrafficEvents() *trafficevents.Module {
 			log.Fatalf("failed to create traffic events module: %v", err)
 		}
 		nbgrpc.SetFlowConfigProvider(m.Flow)
-		m.Settings.OnChange(func(accountID string) { go s.pushTrafficEventsConfig(accountID) })
+		m.Settings.OnChange(func(accountID string) { go s.pushNetbirdConfig(accountID) })
 		m.Start(context.Background())
 		return m
 	})
@@ -40,9 +40,9 @@ type netbirdConfigPusher interface {
 	PushNetbirdConfig(ctx context.Context, accountID string, peer *nbpeer.Peer)
 }
 
-// pushTrafficEventsConfig sends the account's connected peers their new traffic events
-// config. Network map updates carry no NetbirdConfig, so they would not.
-func (s *BaseServer) pushTrafficEventsConfig(accountID string) {
+// pushNetbirdConfig sends the account's connected peers their current NetbirdConfig, which
+// carries per-account settings. Network map updates carry no NetbirdConfig, so they would not.
+func (s *BaseServer) pushNetbirdConfig(accountID string) {
 	pusher, ok := s.SecretsManager().(netbirdConfigPusher)
 	if !ok {
 		return

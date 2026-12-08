@@ -1,0 +1,34 @@
+package server
+
+import (
+	"context"
+
+	log "github.com/sirupsen/logrus"
+
+	"github.com/netbirdio/netbird/management/internals/modules/birddrop"
+	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
+)
+
+type groupsDeletedNotifier interface {
+	OnGroupsDeleted(fn func(ctx context.Context, accountID string, groupIDs []string))
+}
+
+func (s *BaseServer) BirdDropManager() *birddrop.Manager {
+	return Create(s, func() *birddrop.Manager {
+		am := s.AccountManager()
+		syncer, ok := am.(birddrop.PolicySyncer)
+		if !ok {
+			log.Fatalf("account manager %T cannot maintain the BirdDrop policy", am)
+		}
+		m, err := birddrop.NewManager(s.Store(), s.EventStore(), s.PermissionsManager(), syncer)
+		if err != nil {
+			log.Fatalf("failed to create BirdDrop manager: %v", err)
+		}
+		if notifier, ok := am.(groupsDeletedNotifier); ok {
+			notifier.OnGroupsDeleted(m.GroupsDeleted)
+		}
+		m.OnChange(func(accountID string) { go s.pushNetbirdConfig(accountID) })
+		nbgrpc.SetBirdDropConfigProvider(m)
+		return m
+	})
+}

@@ -33,6 +33,8 @@ type birdDropState struct {
 	mu      sync.Mutex
 	startMu sync.Mutex
 
+	watchDecision sync.Once
+
 	mgr         *birddrop.Manager
 	gen         int
 	enabled     bool // inbound offers allowed by --allow-birddrop
@@ -59,6 +61,39 @@ func discardBirdDropOffers() {
 		if n := mgr.DiscardIncoming(); n > 0 {
 			log.Infof("birddrop: discarded %d pending offer(s) at end of session", n)
 		}
+	}
+}
+
+func (s *Server) birdDropDisallowed() error {
+	if s.statusRecorder.BirdDropAllowedByManagement() {
+		return nil
+	}
+	return status.Error(codes.PermissionDenied, "BirdDrop is turned off for this peer by your NetBird administrator")
+}
+
+func (s *Server) applyBirdDropDecision() {
+	if s.statusRecorder.BirdDropAllowedByManagement() {
+		s.startBirdDrop()
+		return
+	}
+
+	birdDrop.startMu.Lock()
+	defer birdDrop.startMu.Unlock()
+	birdDrop.mu.Lock()
+	mgr := birdDrop.mgr
+	birdDrop.enabled = false
+	birdDrop.mgr = nil
+	birdDrop.gen++
+	if birdDrop.idleTimer != nil {
+		birdDrop.idleTimer.Stop()
+		birdDrop.idleTimer = nil
+	}
+	birdDrop.mu.Unlock()
+
+	if mgr != nil {
+		mgr.DiscardIncoming()
+		_ = mgr.Shutdown()
+		log.Info("birddrop: turned off by the NetBird administrator")
 	}
 }
 
@@ -99,12 +134,17 @@ func sameIP(peerAddr, remoteIP string) bool {
 
 // startBirdDrop reconciles the Birddrop receiver with the current config
 func (s *Server) startBirdDrop() {
+	birdDrop.watchDecision.Do(func() {
+		s.statusRecorder.OnBirdDropDecisionChange(s.applyBirdDropDecision)
+	})
+
 	birdDrop.startMu.Lock()
 	defer birdDrop.startMu.Unlock()
 
 	want := s.config != nil &&
 		s.config.AllowBirdDrop != nil &&
-		*s.config.AllowBirdDrop
+		*s.config.AllowBirdDrop &&
+		s.statusRecorder.BirdDropAllowedByManagement()
 
 	birdDrop.mu.Lock()
 	birdDrop.enabled = want
@@ -534,6 +574,9 @@ func cannotSendErr(path string) error {
 }
 
 func (s *Server) BirddropSend(req *proto.BirddropSendRequest, stream proto.DaemonService_BirddropSendServer) error {
+	if err := s.birdDropDisallowed(); err != nil {
+		return err
+	}
 	fs := s.statusRecorder.GetFullStatus()
 	ip, fqdn, err := resolvePeer(fs, req.GetPeer())
 	if err != nil {
@@ -664,6 +707,9 @@ func (s *Server) BirddropList(_ context.Context, _ *proto.BirddropListRequest) (
 
 // BirddropReceive pulls accepted offers into a caller-authorized destination and streams receive progress.
 func (s *Server) BirddropReceive(req *proto.BirddropReceiveRequest, stream proto.DaemonService_BirddropReceiveServer) error {
+	if err := s.birdDropDisallowed(); err != nil {
+		return err
+	}
 	mgr := getFileMgr()
 	if mgr == nil {
 		return fileNotReadyErr()

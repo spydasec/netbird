@@ -5306,6 +5306,24 @@ components:
         - id
         - input_per_1k
         - output_per_1k
+    BirdDropSettings:
+      type: object
+      description: |
+        Account-wide BirdDrop switch. When enabled, peers in the listed groups can send each other files; each peer must still opt in with `netbird up --allow-birddrop`. When disabled, BirdDrop is refused on every peer, even one that opted in.
+      properties:
+        enabled:
+          type: boolean
+          description: Whether peers of the listed groups may use BirdDrop.
+          example: true
+        groups:
+          type: array
+          description: Peer groups allowed to use BirdDrop with each other. At least one is required when enabled.
+          items:
+            type: string
+          example: [ "ch8i4ug6lnn4g9hqv7m0" ]
+      required:
+        - enabled
+        - groups
     CloudAccessStatus:
       type: string
       description: |
@@ -15137,5 +15155,53 @@ paths:
           "$ref": "#/components/responses/forbidden"
         '404':
           "$ref": "#/components/responses/not_found"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+  /api/birddrop/settings:
+    get:
+      summary: Get BirdDrop settings
+      description: Returns the account's BirdDrop settings.
+      tags: [ Accounts ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      responses:
+        '200':
+          description: BirdDrop settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BirdDropSettings'
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
+        '500':
+          "$ref": "#/components/responses/internal_error"
+    put:
+      summary: Update BirdDrop settings
+      description: Turns BirdDrop on for the listed peer groups, or off for the whole account.
+      tags: [ Accounts ]
+      security:
+        - BearerAuth: [ ]
+        - TokenAuth: [ ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BirdDropSettings'
+      responses:
+        '200':
+          description: Updated BirdDrop settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BirdDropSettings'
+        '400':
+          "$ref": "#/components/responses/bad_request"
+        '401':
+          "$ref": "#/components/responses/requires_authentication"
+        '403':
+          "$ref": "#/components/responses/forbidden"
         '500':
           "$ref": "#/components/responses/internal_error"

@@ -2804,6 +2804,15 @@ type BearerAuthConfig struct {
 	Enabled bool `json:"enabled"`
 }
 
+// BirdDropSettings Account-wide BirdDrop switch. When enabled, peers in the listed groups can send each other files; each peer must still opt in with `netbird up --allow-birddrop`. When disabled, BirdDrop is refused on every peer, even one that opted in.
+type BirdDropSettings struct {
+	// Enabled Whether peers of the listed groups may use BirdDrop.
+	Enabled bool `json:"enabled"`
+
+	// Groups Peer groups allowed to use BirdDrop with each other. At least one is required when enabled.
+	Groups []string `json:"groups"`
+}
+
 // BundleParameters These parameters control what gets included in the bundle and how it is processed.
 type BundleParameters struct {
 	// Anonymize Whether sensitive data should be anonymized in the bundle.
@@ -6637,6 +6646,9 @@ type PostApiAgentNetworkSettingsJSONRequestBody = AgentNetworkSettingsCreateRequ
 
 // PutApiAgentNetworkSettingsJSONRequestBody defines body for PutApiAgentNetworkSettings for application/json ContentType.
 type PutApiAgentNetworkSettingsJSONRequestBody = AgentNetworkSettingsRequest
+
+// PutApiBirddropSettingsJSONRequestBody defines body for PutApiBirddropSettings for application/json ContentType.
+type PutApiBirddropSettingsJSONRequestBody = BirdDropSettings
 
 // PostApiCloudAccessJSONRequestBody defines body for PostApiCloudAccess for application/json ContentType.
 type PostApiCloudAccessJSONRequestBody = CloudAccessRequest

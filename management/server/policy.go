@@ -27,6 +27,9 @@ func (am *DefaultAccountManager) GetPolicy(ctx context.Context, accountID, polic
 	if !allowed {
 		return nil, status.NewPermissionDeniedError()
 	}
+	if isManagedPolicyID(policyID) {
+		return nil, status.NewPolicyNotFoundError(policyID)
+	}
 
 	return am.Store.GetPolicyByID(ctx, store.LockingStrengthNone, accountID, policyID)
 }
@@ -43,6 +46,10 @@ func (am *DefaultAccountManager) SavePolicy(ctx context.Context, accountID, user
 	}
 	if !allowed {
 		return nil, status.NewPermissionDeniedError()
+	}
+
+	if isManagedPolicyID(policy.ID) {
+		return nil, status.NewPolicyNotFoundError(policy.ID)
 	}
 
 	var isUpdate = policy.ID != ""
@@ -121,6 +128,10 @@ func (am *DefaultAccountManager) DeletePolicy(ctx context.Context, accountID, po
 		return status.NewPermissionDeniedError()
 	}
 
+	if isManagedPolicyID(policyID) {
+		return status.NewPolicyNotFoundError(policyID)
+	}
+
 	var policy *types.Policy
 	var snap *affectedpeers.Snapshot
 	change := affectedpeers.Change{}
@@ -164,7 +175,11 @@ func (am *DefaultAccountManager) ListPolicies(ctx context.Context, accountID, us
 		return nil, status.NewPermissionDeniedError()
 	}
 
-	return am.Store.GetAccountPolicies(ctx, store.LockingStrengthNone, accountID)
+	policies, err := am.Store.GetAccountPolicies(ctx, store.LockingStrengthNone, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return withoutManagedPolicies(policies), nil
 }
 
 // validatePolicy validates the policy and its rules. For updates it returns

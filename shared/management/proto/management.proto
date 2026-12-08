@@ -407,6 +407,17 @@ message NetbirdConfig {
   // authToken, when set, replaces the Relay token fields and makes the peer authenticate to
   // Signal and Relay with it. Opaque to the peer.
   bytes authToken = 7;
+
+  // Fork-only fields use numbers from 1000 so they never collide with fields upstream adds.
+
+  // birddrop, when set, says whether the account allows this peer to use BirdDrop. Unset
+  // means no decision: older management servers never send it.
+  BirdDropConfig birddrop = 1000;
+}
+
+// BirdDropConfig is the account's BirdDrop decision for one peer.
+message BirdDropConfig {
+  bool allowed = 1;
 }
 
 // HostConfig describes connection properties of some server (e.g. STUN, Signal, Management)
