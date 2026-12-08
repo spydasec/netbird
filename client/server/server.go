@@ -693,7 +693,6 @@ func (s *Server) setConfigInputFromRequest(msg *proto.SetConfigRequest, resolved
 		ttl := int(*msg.SshJWTCacheTTL)
 		config.SSHJWTCacheTTL = &ttl
 	}
-	config.SSHSessionRecorder = msg.SshSessionRecorder
 	config.DisableRecorderBanner = msg.DisableRecorderBanner
 	if msg.Mtu != nil {
 		mtu := uint16(*msg.Mtu)
@@ -2668,7 +2667,6 @@ func configResponseFromProfile(cfg *profilemanager.Config) *proto.GetConfigRespo
 		EnableSSHRemotePortForwarding: enableSSHRemotePortForwarding,
 		DisableSSHAuth:                disableSSHAuth,
 		SshJWTCacheTTL:                sshJWTCacheTTL,
-		SshSessionRecorder:            cfg.SSHSessionRecorder,
 		DisableRecorderBanner:         cfg.DisableRecorderBanner,
 		ForceRelay:                    cfg.ForceRelay,
 		PqMlkemEnabled:                cfg.MLKEMEnabled,

@@ -87,7 +87,6 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 	disableIPv6 := true
 	mtu := int64(1280)
 	sshJWTCacheTTL := int32(300)
-	sshSessionRecorder := "100.64.0.5"
 	disableRecorderBanner := true
 	enableLocalMetrics := true
 	localMetricsAddress := "127.0.0.1:9292"
@@ -128,7 +127,6 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 		DnsRouteInterval:      durationpb.New(2 * time.Minute),
 		Mtu:                   &mtu,
 		SshJWTCacheTTL:        &sshJWTCacheTTL,
-		SshSessionRecorder:    &sshSessionRecorder,
 		DisableRecorderBanner: &disableRecorderBanner,
 		EnableLocalMetrics:    &enableLocalMetrics,
 		LocalMetricsAddress:   &localMetricsAddress,
@@ -190,7 +188,6 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 	require.Equal(t, uint16(mtu), cfg.MTU)
 	require.NotNil(t, cfg.SSHJWTCacheTTL)
 	require.Equal(t, int(sshJWTCacheTTL), *cfg.SSHJWTCacheTTL)
-	require.Equal(t, sshSessionRecorder, cfg.SSHSessionRecorder)
 	require.Equal(t, disableRecorderBanner, cfg.DisableRecorderBanner)
 	require.Equal(t, enableLocalMetrics, cfg.LocalMetricsEnabled)
 	require.Equal(t, localMetricsAddress, cfg.LocalMetricsAddress)
@@ -253,7 +250,6 @@ func verifyAllFieldsCovered(t *testing.T, req *proto.SetConfigRequest) {
 		"EnableSSHRemotePortForwarding": true,
 		"DisableSSHAuth":                true,
 		"SshJWTCacheTTL":                true,
-		"SshSessionRecorder":            true,
 		"DisableRecorderBanner":         true,
 		"EnableLocalMetrics":            true,
 		"LocalMetricsAddress":           true,
@@ -322,7 +318,6 @@ func TestCLIFlags_MappedToSetConfig(t *testing.T) {
 		"enable-ssh-remote-port-forwarding": "EnableSSHRemotePortForwarding",
 		"disable-ssh-auth":                  "DisableSSHAuth",
 		"ssh-jwt-cache-ttl":                 "SshJWTCacheTTL",
-		"ssh-session-recorder":              "SshSessionRecorder",
 		"disable-recorder-banner":           "DisableRecorderBanner",
 		"enable-local-metrics":              "EnableLocalMetrics",
 		"local-metrics-address":             "LocalMetricsAddress",

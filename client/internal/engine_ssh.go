@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"strings"
 
@@ -19,9 +18,6 @@ import (
 	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
 	sshuserhash "github.com/netbirdio/netbird/shared/sshauth"
 )
-
-// sshSessionRecorderPort is the recorder peer's gRPC port (recorder --grpc-port default).
-const sshSessionRecorderPort = "22023"
 
 type sshServer interface {
 	Start(ctx context.Context, addr netip.AddrPort) error
@@ -454,14 +450,6 @@ func (e *Engine) updateSSHServerAuth(sshAuth *mgmProto.SSHAuth) {
 	e.applyRecordingTarget(authConfig)
 
 	e.sshServer.UpdateSSHAuth(authConfig)
-}
-
-// sshSessionRecorderAddr returns the recorder "ip:port", or "" if recording is off.
-func (e *Engine) sshSessionRecorderAddr() string {
-	if !e.config.ServerSSHAllowed || e.config.SSHSessionRecorder == "" {
-		return ""
-	}
-	return net.JoinHostPort(e.config.SSHSessionRecorder, sshSessionRecorderPort)
 }
 
 func (e *Engine) resolveSourcePeerForRecording(ip string) (peerID, name string, ok bool) {

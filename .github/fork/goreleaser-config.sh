@@ -20,9 +20,9 @@
 #   - the release notes start with how to install this release
 #   - binaries check this fork's releases for updates, not NetBird's (see
 #     fork-ldflags.sh), and each release carries the version file they read
-#   - the reverse proxy and the recorder, which only set their own
-#     main.Version, also set NetBird's version: the NetBird clients they embed
-#     report it to management, and would otherwise show as "development"
+#   - the reverse proxy, which only sets its own main.Version, also sets
+#     NetBird's version: the NetBird client it embeds reports it to
+#     management, and would otherwise show as "development"
 #   - binaries report the upstream version they are built from (0.83.1), as
 #     NetBird's own builds do, not the release tag (0.83.1-1); the
 #     tag still names the release, its packages and its images
@@ -40,7 +40,7 @@ out=${2:-.goreleaser.fork.yaml}
 : "${DOCKERHUB_NAMESPACE:?set DOCKERHUB_NAMESPACE, e.g. spydasec}"
 : "${GHCR_NAMESPACE:?set GHCR_NAMESPACE, e.g. spydasec}"
 : "${FORK_RELEASE_FILES:?set FORK_RELEASE_FILES to the directory release-scripts.py wrote}"
-for f in install-client.sh install-server.sh install-relay.sh install-signal.sh install-recorder.sh install-proxy.sh version; do
+for f in install-client.sh install-server.sh install-relay.sh install-signal.sh install-proxy.sh version; do
   [[ -f "$FORK_RELEASE_FILES/$f" ]] || { echo "error: $FORK_RELEASE_FILES/$f is missing" >&2; exit 1; }
 done
 GITHUB_OWNER=${GITHUB_OWNER:-$GHCR_NAMESPACE}
@@ -102,7 +102,6 @@ yq '
     "```sh\n" +
     "curl -fsSL " + $dl + "/install-relay.sh | bash\n" +
     "curl -fsSL " + $dl + "/install-signal.sh | bash\n" +
-    "curl -fsSL " + $dl + "/install-recorder.sh | bash\n" +
     "curl -fsSL " + $dl + "/install-proxy.sh | bash\n" +
     "```\n\n" +
     "Images: `" + strenv(DOCKERHUB_NAMESPACE) + "/netbird-*` on Docker Hub and `ghcr.io/" + strenv(GHCR_NAMESPACE) + "/netbird-*`.\n" |

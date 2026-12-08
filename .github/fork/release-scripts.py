@@ -8,7 +8,6 @@
                        reverse proxy and CrowdSec)
   install-relay.sh     standalone relay
   install-signal.sh    standalone Signal server
-  install-recorder.sh  SSH session recorder
   install-proxy.sh     standalone reverse proxy
 
 The last five live in .github/fork/scripts with @@GITHUB_OWNER@@,
@@ -50,7 +49,6 @@ SERVICE_SCRIPTS = [
     "install-server.sh",
     "install-relay.sh",
     "install-signal.sh",
-    "install-recorder.sh",
     "install-proxy.sh",
 ]
 

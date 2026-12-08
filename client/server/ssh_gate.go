@@ -25,7 +25,6 @@ import (
 //     daemon's SSH server into a root (or unauthenticated) shell.
 //   - Enabling the SSH server at all is what makes the above reachable, and a
 //     profile the caller owns is not a privilege they hold.
-//   - The SSH session recorder receives all SSH output.
 //   - Disabling the recording banner hides recording from users.
 //   - Enabling the VNC server exposes the console session, which on a
 //     multi-user host belongs to another user, and disabling its approval
@@ -56,7 +55,6 @@ type privilegedConfigChange struct {
 	remoteJobsAllowed     *bool
 	enableSSHRoot         *bool
 	disableSSHAuth        *bool
-	sshSessionRecorder    *string
 	disableRecorderBanner *bool
 	serverVNCAllowed      *bool
 	disableVNCApproval    *bool
@@ -72,7 +70,6 @@ func privilegedChangeFromSetConfig(msg *proto.SetConfigRequest) privilegedConfig
 		remoteJobsAllowed:     msg.RemoteJobsAllowed,
 		enableSSHRoot:         msg.EnableSSHRoot,
 		disableSSHAuth:        msg.DisableSSHAuth,
-		sshSessionRecorder:    msg.SshSessionRecorder,
 		disableRecorderBanner: msg.DisableRecorderBanner,
 		serverVNCAllowed:      msg.ServerVNCAllowed,
 		disableVNCApproval:    msg.DisableVNCApproval,
@@ -89,7 +86,6 @@ func privilegedChangeFromLogin(msg *proto.LoginRequest) privilegedConfigChange {
 		remoteJobsAllowed:     msg.RemoteJobsAllowed,
 		enableSSHRoot:         msg.EnableSSHRoot,
 		disableSSHAuth:        msg.DisableSSHAuth,
-		sshSessionRecorder:    msg.SshSessionRecorder,
 		disableRecorderBanner: msg.DisableRecorderBanner,
 		serverVNCAllowed:      msg.ServerVNCAllowed,
 		disableVNCApproval:    msg.DisableVNCApproval,
@@ -166,10 +162,6 @@ func requirePrivilegeForConfigChange(ctx context.Context, stored *profilemanager
 
 	if enables(sshServerCurrentlyAllowed(stored), change.serverSSHAllowed) {
 		return denyPrivileged(ctx, "enabling the NetBird SSH server", ipcauth.UpCommand("--allow-server-ssh"))
-	}
-
-	if setsSessionRecorder(storedSessionRecorder(stored), change.sshSessionRecorder) {
-		return denyPrivileged(ctx, "setting the SSH session recorder", ipcauth.UpCommand("--ssh-session-recorder <ip>"))
 	}
 
 	if setsRecorderBannerDisabled(storedRecorderBannerDisabled(stored), change.disableRecorderBanner) {
@@ -354,23 +346,6 @@ func storedFlag(cfg *profilemanager.Config, get func(*profilemanager.Config) *bo
 		return nil
 	}
 	return get(cfg)
-}
-
-// setsSessionRecorder reports whether requested sets or clears the recorder address.
-// Both are privileged; clearing disables mandatory recording.
-func setsSessionRecorder(stored string, requested *string) bool {
-	if requested == nil || *requested == stored {
-		return false
-	}
-	return true
-}
-
-// storedSessionRecorder returns the stored recorder address, if any.
-func storedSessionRecorder(cfg *profilemanager.Config) string {
-	if cfg == nil {
-		return ""
-	}
-	return cfg.SSHSessionRecorder
 }
 
 // setsRecorderBannerDisabled reports whether requested newly hides the

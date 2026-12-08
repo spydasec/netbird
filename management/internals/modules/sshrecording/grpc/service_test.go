@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,11 +19,13 @@ import (
 	"google.golang.org/grpc/peer"
 	grpcstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 
 	reccrypt "github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
 	recmeta "github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
-	metasqlite "github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/sqlite"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/gormstore"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 	"github.com/netbirdio/netbird/util/crypt"
@@ -186,11 +189,14 @@ func newTestServiceWithLimits(t *testing.T, identity IdentityResolver, limits Li
 		t.Fatalf("NewCipher: %v", err)
 	}
 
-	meta, err := metasqlite.New(t.TempDir(), "test.db", fieldEnc)
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	if err != nil {
-		t.Fatalf("metasqlite.New: %v", err)
+		t.Fatalf("open db: %v", err)
 	}
-	t.Cleanup(func() { meta.Close() })
+	meta, err := gormstore.New(db, fieldEnc)
+	if err != nil {
+		t.Fatalf("gormstore.New: %v", err)
+	}
 
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
@@ -251,7 +257,7 @@ func TestStream_AcceptsMatchingIdentityAndWritesRecording(t *testing.T) {
 		t.Fatalf("expected 2 acks (output, end), got %d", len(stream.acks))
 	}
 
-	sessions, total, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, total, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -313,7 +319,7 @@ func TestStream_ClientDisconnectMarksInterrupted(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -335,7 +341,7 @@ func TestStream_RejectsBeyondConcurrentSessionLimit(t *testing.T) {
 
 	deadline := time.Now().Add(time.Second)
 	for {
-		sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+		sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 		if err != nil {
 			t.Fatalf("ListSessions: %v", err)
 		}
@@ -389,7 +395,7 @@ func TestStream_RejectsBeyondPerPeerSessionLimit(t *testing.T) {
 
 	deadline := time.Now().Add(time.Second)
 	for {
-		sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+		sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 		if err != nil {
 			t.Fatalf("ListSessions: %v", err)
 		}
@@ -441,7 +447,7 @@ func TestStream_ByteLimitExceededEndsSessionAsFailedWithResourceExhausted(t *tes
 		t.Fatalf("expected codes.ResourceExhausted, got %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -469,7 +475,7 @@ func TestStream_DurationLimitExceededEndsSessionAsFailedWithResourceExhausted(t 
 		t.Fatalf("expected codes.ResourceExhausted, got %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -494,7 +500,7 @@ func TestStream_IdleTimeoutEndsSessionAsFailedWithResourceExhausted(t *testing.T
 		t.Fatalf("expected codes.ResourceExhausted from the idle timeout, got %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -523,7 +529,7 @@ func TestStream_HeartbeatsKeepIdleSessionAlive(t *testing.T) {
 		t.Fatalf("expected heartbeats to keep the session alive past the raw idle timeout, got %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -551,7 +557,7 @@ func TestStream_EventRateLimitEndsSessionAsFailedWithResourceExhausted(t *testin
 		t.Fatalf("expected codes.ResourceExhausted from the event rate limit, got %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -588,7 +594,7 @@ func TestStream_RecordsEmptyPeerNameWhenNoDNSLabel(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -616,7 +622,7 @@ func TestStream_SanitizesInvalidTermSize(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -652,7 +658,7 @@ func TestStream_RecordsSourcePeerIdentity(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -684,7 +690,7 @@ func TestStream_EmptySourcePeerFieldsWhenUnresolved(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{})
+	sessions, _, err := meta.ListSessions(context.Background(), recmeta.ListFilter{AccountID: testAccountID})
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
@@ -720,16 +726,20 @@ func TestFinalize_WriteFailureOnCloseIsReportedAsFailed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewFieldEncrypt: %v", err)
 	}
-	meta, err := metasqlite.New(t.TempDir(), "test.db", fieldEnc)
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	if err != nil {
-		t.Fatalf("metasqlite.New: %v", err)
+		t.Fatalf("open db: %v", err)
 	}
-	t.Cleanup(func() { meta.Close() })
+	meta, err := gormstore.New(db, fieldEnc)
+	if err != nil {
+		t.Fatalf("gormstore.New: %v", err)
+	}
 
 	ctx := context.Background()
 	const id = "sess-finalize-close-failure"
 	if err := meta.CreateSession(ctx, &recmeta.Session{
 		ID:        id,
+		AccountID: testAccountID,
 		PeerID:    "peer-1",
 		StartedAt: time.Now().UTC(),
 		CastPath:  "unused",

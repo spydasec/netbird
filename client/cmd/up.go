@@ -463,9 +463,6 @@ func setSSHSetConfigFields(req *proto.SetConfigRequest, cmd *cobra.Command) {
 		sshJWTCacheTTL32 := int32(sshJWTCacheTTL)
 		req.SshJWTCacheTTL = &sshJWTCacheTTL32
 	}
-	if cmd.Flag(sshSessionRecorderFlag).Changed {
-		req.SshSessionRecorder = &sshSessionRecorder
-	}
 	if cmd.Flag(disableRecorderBannerFlag).Changed {
 		req.DisableRecorderBanner = &disableRecorderBanner
 	}
@@ -633,9 +630,6 @@ func setupConfig(customDNSAddressConverted []byte, cmd *cobra.Command, configFil
 
 	applySSHFlagsToConfig(cmd, &ic)
 
-	if cmd.Flag(sshSessionRecorderFlag).Changed {
-		ic.SSHSessionRecorder = &sshSessionRecorder
-	}
 
 	if cmd.Flag(disableRecorderBannerFlag).Changed {
 		ic.DisableRecorderBanner = &disableRecorderBanner
@@ -768,9 +762,6 @@ func setSSHLoginFields(req *proto.LoginRequest, cmd *cobra.Command) {
 	if cmd.Flag(sshJWTCacheTTLFlag).Changed {
 		sshJWTCacheTTL32 := int32(sshJWTCacheTTL)
 		req.SshJWTCacheTTL = &sshJWTCacheTTL32
-	}
-	if cmd.Flag(sshSessionRecorderFlag).Changed {
-		req.SshSessionRecorder = &sshSessionRecorder
 	}
 	if cmd.Flag(disableRecorderBannerFlag).Changed {
 		req.DisableRecorderBanner = &disableRecorderBanner

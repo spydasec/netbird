@@ -132,7 +132,7 @@ func New(cfg Config, st store.Store, eventStore activity.Store, groups peerGroup
 		live:      live.NewHub(),
 		retention: retentionFromEnv(),
 	}
-	m.sessions = &sessionsHandler{m: m, permissions: perms, events: eventStore}
+	m.sessions = &sessionsHandler{m: m, permissions: perms, events: eventStore, tickets: newLiveTickets(), liveAPI: newLiveAPI(m)}
 	m.ingest = recordergrpc.New(&tokenAuthenticator{m: m}, files, meta, gcm, m.live, log.StandardLogger(), recordergrpc.Limits{})
 	return m, nil
 }
@@ -160,9 +160,9 @@ func (m *Module) RegisterGRPC(reg grpc.ServiceRegistrar) {
 	recorderproto.RegisterRecorderServiceServer(reg, m.ingest)
 }
 
-func (m *Module) RegisterHTTP(router *mux.Router) {
+func (m *Module) RegisterHTTP(router *mux.Router) error {
 	groupsetting.RegisterEndpoints(m.Settings, router, "/ssh-recording/settings")
-	m.sessions.register(router)
+	return m.sessions.register(router)
 }
 
 func (m *Module) Start(ctx context.Context) {

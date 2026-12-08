@@ -416,8 +416,6 @@ type LoginRequest struct {
 	// unchanged.
 	PqMlkemEnabled *bool `protobuf:"varint,47,opt,name=pqMlkemEnabled,proto3,oneof" json:"pqMlkemEnabled,omitempty"`
 	PqMlkemStrict  *bool `protobuf:"varint,48,opt,name=pqMlkemStrict,proto3,oneof" json:"pqMlkemStrict,omitempty"`
-	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder *string `protobuf:"bytes,1001,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
 	DisableRecorderBanner *bool `protobuf:"varint,1002,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
 	unknownFields         protoimpl.UnknownFields
@@ -796,13 +794,6 @@ func (x *LoginRequest) GetPqMlkemStrict() bool {
 		return *x.PqMlkemStrict
 	}
 	return false
-}
-
-func (x *LoginRequest) GetSshSessionRecorder() string {
-	if x != nil && x.SshSessionRecorder != nil {
-		return *x.SshSessionRecorder
-	}
-	return ""
 }
 
 func (x *LoginRequest) GetDisableRecorderBanner() bool {
@@ -1584,8 +1575,6 @@ type GetConfigResponse struct {
 	RemoteJobsAllowed             bool   `protobuf:"varint,29,opt,name=remoteJobsAllowed,proto3" json:"remoteJobsAllowed,omitempty"`
 	ServerVNCAllowed              bool   `protobuf:"varint,30,opt,name=serverVNCAllowed,proto3" json:"serverVNCAllowed,omitempty"`
 	DisableVNCApproval            bool   `protobuf:"varint,31,opt,name=disableVNCApproval,proto3" json:"disableVNCApproval,omitempty"`
-	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder string `protobuf:"bytes,1000,opt,name=sshSessionRecorder,proto3" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
 	DisableRecorderBanner bool `protobuf:"varint,1001,opt,name=disableRecorderBanner,proto3" json:"disableRecorderBanner,omitempty"`
 	// mDMManagedFields lists the names of configuration keys whose value is
@@ -1842,13 +1831,6 @@ func (x *GetConfigResponse) GetDisableVNCApproval() bool {
 		return x.DisableVNCApproval
 	}
 	return false
-}
-
-func (x *GetConfigResponse) GetSshSessionRecorder() string {
-	if x != nil {
-		return x.SshSessionRecorder
-	}
-	return ""
 }
 
 func (x *GetConfigResponse) GetDisableRecorderBanner() bool {
@@ -4861,8 +4843,6 @@ type SetConfigRequest struct {
 	// unchanged.
 	PqMlkemEnabled *bool `protobuf:"varint,42,opt,name=pqMlkemEnabled,proto3,oneof" json:"pqMlkemEnabled,omitempty"`
 	PqMlkemStrict  *bool `protobuf:"varint,43,opt,name=pqMlkemStrict,proto3,oneof" json:"pqMlkemStrict,omitempty"`
-	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder *string `protobuf:"bytes,1001,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
 	DisableRecorderBanner *bool `protobuf:"varint,1002,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
 	unknownFields         protoimpl.UnknownFields
@@ -5205,13 +5185,6 @@ func (x *SetConfigRequest) GetPqMlkemStrict() bool {
 		return *x.PqMlkemStrict
 	}
 	return false
-}
-
-func (x *SetConfigRequest) GetSshSessionRecorder() string {
-	if x != nil && x.SshSessionRecorder != nil {
-		return *x.SshSessionRecorder
-	}
-	return ""
 }
 
 func (x *SetConfigRequest) GetDisableRecorderBanner() bool {
@@ -8906,7 +8879,7 @@ var File_daemon_proto protoreflect.FileDescriptor
 const file_daemon_proto_rawDesc = "" +
 	"\n" +
 	"\fdaemon.proto\x12\x06daemon\x1a google/protobuf/descriptor.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/duration.proto\"\x0e\n" +
-	"\fEmptyRequest\"\x81\x19\n" +
+	"\fEmptyRequest\"\xb4\x18\n" +
 	"\fLoginRequest\x12\x1a\n" +
 	"\bsetupKey\x18\x01 \x01(\tR\bsetupKey\x12&\n" +
 	"\fpreSharedKey\x18\x02 \x01(\tB\x02\x18\x01R\fpreSharedKey\x12$\n" +
@@ -8961,9 +8934,8 @@ const file_daemon_proto_rawDesc = "" +
 	"\vforce_relay\x18. \x01(\bH\"R\n" +
 	"forceRelay\x88\x01\x01\x12+\n" +
 	"\x0epqMlkemEnabled\x18/ \x01(\bH#R\x0epqMlkemEnabled\x88\x01\x01\x12)\n" +
-	"\rpqMlkemStrict\x180 \x01(\bH$R\rpqMlkemStrict\x88\x01\x01\x124\n" +
-	"\x12sshSessionRecorder\x18\xe9\a \x01(\tH%R\x12sshSessionRecorder\x88\x01\x01\x12:\n" +
-	"\x15disableRecorderBanner\x18\xea\a \x01(\bH&R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
+	"\rpqMlkemStrict\x180 \x01(\bH$R\rpqMlkemStrict\x88\x01\x01\x12:\n" +
+	"\x15disableRecorderBanner\x18\xea\a \x01(\bH%R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
 	"\x11_rosenpassEnabledB\x10\n" +
 	"\x0e_interfaceNameB\x10\n" +
 	"\x0e_wireguardPortB\x17\n" +
@@ -9000,8 +8972,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\x13_disableVNCApprovalB\x0e\n" +
 	"\f_force_relayB\x11\n" +
 	"\x0f_pqMlkemEnabledB\x10\n" +
-	"\x0e_pqMlkemStrictB\x15\n" +
-	"\x13_sshSessionRecorderB\x18\n" +
+	"\x0e_pqMlkemStrictB\x18\n" +
 	"\x16_disableRecorderBanner\"\xb5\x01\n" +
 	"\rLoginResponse\x12$\n" +
 	"\rneedsSSOLogin\x18\x01 \x01(\bR\rneedsSSOLogin\x12\x1a\n" +
@@ -9064,7 +9035,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\fDownResponse\"P\n" +
 	"\x10GetConfigRequest\x12 \n" +
 	"\vprofileName\x18\x01 \x01(\tR\vprofileName\x12\x1a\n" +
-	"\busername\x18\x02 \x01(\tR\busername\"\x8b\f\n" +
+	"\busername\x18\x02 \x01(\tR\busername\"\xda\v\n" +
 	"\x11GetConfigResponse\x12$\n" +
 	"\rmanagementUrl\x18\x01 \x01(\tR\rmanagementUrl\x12\x1e\n" +
 	"\n" +
@@ -9099,8 +9070,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\fdisable_ipv6\x18\x1b \x01(\bR\vdisableIpv6\x12,\n" +
 	"\x11remoteJobsAllowed\x18\x1d \x01(\bR\x11remoteJobsAllowed\x12*\n" +
 	"\x10serverVNCAllowed\x18\x1e \x01(\bR\x10serverVNCAllowed\x12.\n" +
-	"\x12disableVNCApproval\x18\x1f \x01(\bR\x12disableVNCApproval\x12/\n" +
-	"\x12sshSessionRecorder\x18\xe8\a \x01(\tR\x12sshSessionRecorder\x125\n" +
+	"\x12disableVNCApproval\x18\x1f \x01(\bR\x12disableVNCApproval\x125\n" +
 	"\x15disableRecorderBanner\x18\xe9\a \x01(\bR\x15disableRecorderBanner\x12*\n" +
 	"\x10mDMManagedFields\x18\x1c \x03(\tR\x10mDMManagedFields\x12\x1f\n" +
 	"\vforce_relay\x18  \x01(\bR\n" +
@@ -9348,7 +9318,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\f_profileNameB\v\n" +
 	"\t_username\"'\n" +
 	"\x15SwitchProfileResponse\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xaa\x17\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xdd\x16\n" +
 	"\x10SetConfigRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12 \n" +
 	"\vprofileName\x18\x02 \x01(\tR\vprofileName\x12$\n" +
@@ -9398,9 +9368,8 @@ const file_daemon_proto_rawDesc = "" +
 	"\vforce_relay\x18) \x01(\bH\x1fR\n" +
 	"forceRelay\x88\x01\x01\x12+\n" +
 	"\x0epqMlkemEnabled\x18* \x01(\bH R\x0epqMlkemEnabled\x88\x01\x01\x12)\n" +
-	"\rpqMlkemStrict\x18+ \x01(\bH!R\rpqMlkemStrict\x88\x01\x01\x124\n" +
-	"\x12sshSessionRecorder\x18\xe9\a \x01(\tH\"R\x12sshSessionRecorder\x88\x01\x01\x12:\n" +
-	"\x15disableRecorderBanner\x18\xea\a \x01(\bH#R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
+	"\rpqMlkemStrict\x18+ \x01(\bH!R\rpqMlkemStrict\x88\x01\x01\x12:\n" +
+	"\x15disableRecorderBanner\x18\xea\a \x01(\bH\"R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
 	"\x11_rosenpassEnabledB\x10\n" +
 	"\x0e_interfaceNameB\x10\n" +
 	"\x0e_wireguardPortB\x17\n" +
@@ -9434,8 +9403,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\x13_disableVNCApprovalB\x0e\n" +
 	"\f_force_relayB\x11\n" +
 	"\x0f_pqMlkemEnabledB\x10\n" +
-	"\x0e_pqMlkemStrictB\x15\n" +
-	"\x13_sshSessionRecorderB\x18\n" +
+	"\x0e_pqMlkemStrictB\x18\n" +
 	"\x16_disableRecorderBanner\"\x13\n" +
 	"\x11SetConfigResponse\"Q\n" +
 	"\x11AddProfileRequest\x12\x1a\n" +

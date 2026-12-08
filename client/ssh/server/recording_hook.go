@@ -135,7 +135,7 @@ func (s *Server) startRecordingIfRequired(logger *log.Entry, session ssh.Session
 	}
 
 	logger = logger.WithField("recording_session_id", sessionID)
-	logger.Infof("starting SSH session recording via recorder at %s", recorderAddr)
+	logger.Infof("starting SSH session recording to %s", recorderAddr)
 
 	srcIP := sourceIP(session.RemoteAddr())
 	sourcePeerID, sourcePeerName := s.resolveSourcePeerIdentity(srcIP)

@@ -58,9 +58,8 @@ type SessionStartInfo struct {
 	SourcePeerIP   string
 }
 
-// Dial opens a recording stream and starts the session. Without a token, addr is a
-// recorder peer's "ip:port" on the NetBird network; with one, addr is management's URL
-// and the token authenticates the stream.
+// Dial opens a recording stream to management's URL addr, authenticated by token, and
+// starts the session.
 func Dial(ctx context.Context, addr, token string, info SessionStartInfo) (*Session, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
@@ -240,7 +239,7 @@ func (s *Session) Close(exitCode int32) {
 
 func dialTarget(addr, token string) (string, []grpc.DialOption, error) {
 	if token == "" {
-		return addr, []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}, nil
+		return "", nil, fmt.Errorf("no recording token for %q", addr)
 	}
 	u, err := url.Parse(addr)
 	if err != nil || u.Host == "" {

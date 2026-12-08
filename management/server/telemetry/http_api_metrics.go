@@ -33,6 +33,12 @@ type WrappedResponseWriter struct {
 	wroteHeader bool
 }
 
+// Unwrap returns the wrapped writer, so http.ResponseController and WebSocket
+// upgrades reach its Hijack and Flush.
+func (rw *WrappedResponseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
 // WrapResponseWriter wraps original http.ResponseWriter
 func WrapResponseWriter(w http.ResponseWriter) *WrappedResponseWriter {
 	return &WrappedResponseWriter{ResponseWriter: w}

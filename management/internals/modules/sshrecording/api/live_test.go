@@ -2,19 +2,62 @@ package api
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/sirupsen/logrus"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
+	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/gormstore"
+	"github.com/netbirdio/netbird/util/crypt"
 
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 )
 
 const liveTestTimeout = 3 * time.Second
+
+func writeCompletedSession(t *testing.T, meta metadata.Store, id string) {
+	t.Helper()
+	if err := meta.CreateSession(context.Background(), &metadata.Session{
+		ID: id, AccountID: "account-1", PeerID: "peer-1", OSUsername: "ubuntu",
+		StartedAt: time.Now().UTC(), Cols: 80, Rows: 24, Status: metadata.StatusCompleted,
+	}); err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+}
+
+func newTestAPI(t *testing.T) (*API, *storage.Store, metadata.Store) {
+	t.Helper()
+	store, err := storage.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.New: %v", err)
+	}
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	key, _ := crypt.GenerateKey()
+	enc, err := crypt.NewFieldEncrypt(key)
+	if err != nil {
+		t.Fatalf("NewFieldEncrypt: %v", err)
+	}
+	meta, err := gormstore.New(db, enc)
+	if err != nil {
+		t.Fatalf("gormstore.New: %v", err)
+	}
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+	return New(meta, live.NewHub(), logger), store, meta
+}
 
 func writeRecordingFixtureSession(t *testing.T, a *API, store *storage.Store, meta metadata.Store, id string) {
 	t.Helper()
@@ -27,6 +70,7 @@ func writeRecordingFixtureSession(t *testing.T, a *API, store *storage.Store, me
 	}
 	if err := meta.CreateSession(context.Background(), &metadata.Session{
 		ID:         id,
+		AccountID:  "account-1",
 		PeerID:     "peer-1",
 		UserIDHash: "hash",
 		OSUsername: "ubuntu",
@@ -66,9 +110,9 @@ func TestLiveSession_UnknownIDReturns404(t *testing.T) {
 }
 
 func TestLiveSession_CompletedSessionReturns409(t *testing.T) {
-	a, store, meta := newTestAPI(t)
+	a, _, meta := newTestAPI(t)
 	id := storage.NewSessionID()
-	writeFixtureSession(t, a, store, meta, id, "peer-1", "hello")
+	writeCompletedSession(t, meta, id)
 
 	srv := httptest.NewServer(a.Handler())
 	defer srv.Close()

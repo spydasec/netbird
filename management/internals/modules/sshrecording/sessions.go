@@ -45,12 +45,15 @@ type sessionsHandler struct {
 	m           *Module
 	permissions permissions.Manager
 	events      activity.Store
+	tickets     *liveTickets
+	liveAPI     http.Handler
 }
 
-func (h *sessionsHandler) register(router *mux.Router) {
+func (h *sessionsHandler) register(router *mux.Router) error {
 	router.HandleFunc("/ssh-recording/sessions", h.list).Methods("GET", "OPTIONS")
 	router.HandleFunc("/ssh-recording/sessions/{sessionId}", h.get).Methods("GET", "OPTIONS")
 	router.HandleFunc("/ssh-recording/sessions/{sessionId}/recording", h.recording).Methods("GET", "OPTIONS")
+	return h.registerLive(router)
 }
 
 func (h *sessionsHandler) authorize(w http.ResponseWriter, r *http.Request) (accountID, userID string, ok bool) {

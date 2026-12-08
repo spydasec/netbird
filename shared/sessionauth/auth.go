@@ -59,7 +59,7 @@ type Authorizer struct {
 	// consulted by any authorization decision.
 	sessionDisplayNames map[[sessionPubKeyLen]byte]string
 
-	// recorderAddr is the recorder "ip:port" or management URL, or "" if disabled.
+	// recorderAddr is management's recording URL, or "" if disabled.
 	recorderAddr string
 
 	// recorderToken authenticates the recording stream to management.
@@ -91,8 +91,7 @@ type Config struct {
 	// user identities. Populated for VNC; ignored on the SSH side.
 	SessionPubKeys []SessionPubKey
 
-	// RecorderAddr is the recorder "ip:port", or management's URL when RecorderToken is
-	// set; "" if disabled.
+	// RecorderAddr is management's recording URL, or "" if disabled.
 	RecorderAddr string
 
 	// RecorderToken authenticates the recording stream to management, as "Bearer ...".
@@ -112,7 +111,7 @@ type Decision struct {
 	Message string
 	// RequireRecording means PTY output must stream to RecorderAddr.
 	RequireRecording bool
-	// RecorderAddr is the recorder "ip:port"; set when RequireRecording is true.
+	// RecorderAddr is management's recording URL; set when RequireRecording is true.
 	RecorderAddr string
 }
 
@@ -266,7 +265,7 @@ func (a *Authorizer) RecordingRequired() (required bool, recorderAddr string) {
 	return a.recordingRequiredLocked(), a.recorderAddr
 }
 
-// RecorderToken returns the token for the recording stream, or "" for a recorder peer.
+// RecorderToken returns the token for the recording stream.
 func (a *Authorizer) RecorderToken() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

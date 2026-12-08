@@ -51,7 +51,7 @@ func recordSession(t *testing.T, f *fixture, output string) string {
 func (f *fixture) get(t *testing.T, accountID, userID, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := mux.NewRouter()
-	f.module.RegisterHTTP(router)
+	require.NoError(t, f.module.RegisterHTTP(router))
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req = nbcontext.SetUserAuthInRequest(req, auth.UserAuth{AccountId: accountID, UserId: userID})
 	rec := httptest.NewRecorder()

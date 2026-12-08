@@ -5,15 +5,12 @@ import (
 	"crypto/cipher"
 	"fmt"
 	"io"
-	"net"
-	"net/netip"
 	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/asciicast"
@@ -40,10 +37,6 @@ const (
 	maxSaneTermSize              = 10000
 )
 
-type IdentityResolver interface {
-	IdentityForIP(ip netip.Addr) (pubKey, fqdn string, ok bool)
-}
-
 type Identity struct {
 	AccountID string
 	PeerID    string
@@ -53,10 +46,6 @@ type Identity struct {
 
 type Authenticator interface {
 	Authenticate(ctx context.Context, claimedPeerID string) (Identity, error)
-}
-
-type IPAuthenticator struct {
-	Resolver IdentityResolver
 }
 
 type Limits struct {
@@ -209,36 +198,6 @@ func (s *Service) Stream(stream recorderproto.RecorderService_StreamServer) erro
 	defer sess.finalize(ctx, s.meta, s.logger)
 
 	return sess.run(stream)
-}
-
-// Authenticate ensures claimedPeerID matches the tunnel source, preventing spoofed attribution.
-func (a IPAuthenticator) Authenticate(ctx context.Context, claimedPeerID string) (Identity, error) {
-	if claimedPeerID == "" {
-		return Identity{}, fmt.Errorf("claimed_peer_id is empty")
-	}
-
-	p, ok := peer.FromContext(ctx)
-	if !ok || p.Addr == nil {
-		return Identity{}, fmt.Errorf("no peer address in stream context")
-	}
-	tcpAddr, ok := p.Addr.(*net.TCPAddr)
-	if !ok {
-		return Identity{}, fmt.Errorf("unexpected peer address type %T", p.Addr)
-	}
-	ip, ok := netip.AddrFromSlice(tcpAddr.IP)
-	if !ok {
-		return Identity{}, fmt.Errorf("invalid peer IP %v", tcpAddr.IP)
-	}
-	ip = ip.Unmap()
-
-	resolvedPeerID, fqdn, ok := a.Resolver.IdentityForIP(ip)
-	if !ok {
-		return Identity{}, fmt.Errorf("no known peer identity for tunnel source %s", ip)
-	}
-	if resolvedPeerID != claimedPeerID {
-		return Identity{}, fmt.Errorf("claimed peer id %q does not match resolved identity %q for %s", claimedPeerID, resolvedPeerID, ip)
-	}
-	return Identity{PeerID: resolvedPeerID, IP: ip.String(), Name: fqdn}, nil
 }
 
 // sanitizeTermSize falls back to the default size if cols/rows are zero or too large.

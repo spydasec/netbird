@@ -292,9 +292,6 @@ message LoginRequest {
   optional bool pqMlkemEnabled = 47;
   optional bool pqMlkemStrict = 48;
 
-  // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 1001;
-
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
   optional bool disableRecorderBanner = 1002;
 }
@@ -447,9 +444,6 @@ message GetConfigResponse {
   bool serverVNCAllowed = 30;
 
   bool disableVNCApproval = 31;
-
-  // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  string sshSessionRecorder = 1000;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
   bool disableRecorderBanner = 1001;
@@ -921,9 +915,6 @@ message SetConfigRequest {
   // unchanged.
   optional bool pqMlkemEnabled = 42;
   optional bool pqMlkemStrict = 43;
-
-  // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 1001;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
   optional bool disableRecorderBanner = 1002;

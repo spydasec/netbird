@@ -10,15 +10,15 @@ import (
 func (e *Engine) applyRecordingTarget(cfg *sshauth.Config) {
 	cfg.RecorderAddr, cfg.RecorderToken, cfg.RequireRecording = "", "", false
 
-	if rec := e.sshRecording.Load(); rec != nil && rec.GetRequired() {
-		cfg.RequireRecording = true
-		if rec.GetUrl() != "" && rec.GetTokenPayload() != "" && rec.GetTokenSignature() != "" {
-			cfg.RecorderAddr = rec.GetUrl()
-			cfg.RecorderToken = "Bearer " + rec.GetTokenSignature() + "." + rec.GetTokenPayload()
-		}
+	rec := e.sshRecording.Load()
+	if rec == nil || !rec.GetRequired() {
 		return
 	}
-	cfg.RecorderAddr = e.sshSessionRecorderAddr()
+	cfg.RequireRecording = true
+	if rec.GetUrl() != "" && rec.GetTokenPayload() != "" && rec.GetTokenSignature() != "" {
+		cfg.RecorderAddr = rec.GetUrl()
+		cfg.RecorderToken = "Bearer " + rec.GetTokenSignature() + "." + rec.GetTokenPayload()
+	}
 }
 
 func (e *Engine) updateSSHRecording(rec *mgmProto.SSHRecordingConfig) {
