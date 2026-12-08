@@ -370,7 +370,7 @@ type LoginRequest struct {
 	OptionalPreSharedKey *string              `protobuf:"bytes,13,opt,name=optionalPreSharedKey,proto3,oneof" json:"optionalPreSharedKey,omitempty"`
 	DisableAutoConnect   *bool                `protobuf:"varint,14,opt,name=disableAutoConnect,proto3,oneof" json:"disableAutoConnect,omitempty"`
 	ServerSSHAllowed     *bool                `protobuf:"varint,15,opt,name=serverSSHAllowed,proto3,oneof" json:"serverSSHAllowed,omitempty"`
-	AllowBirdDrop        *bool                `protobuf:"varint,49,opt,name=allowBirdDrop,proto3,oneof" json:"allowBirdDrop,omitempty"`
+	AllowBirdDrop        *bool                `protobuf:"varint,1000,opt,name=allowBirdDrop,proto3,oneof" json:"allowBirdDrop,omitempty"`
 	RosenpassPermissive  *bool                `protobuf:"varint,16,opt,name=rosenpassPermissive,proto3,oneof" json:"rosenpassPermissive,omitempty"`
 	ExtraIFaceBlacklist  []string             `protobuf:"bytes,17,rep,name=extraIFaceBlacklist,proto3" json:"extraIFaceBlacklist,omitempty"`
 	NetworkMonitor       *bool                `protobuf:"varint,18,opt,name=networkMonitor,proto3,oneof" json:"networkMonitor,omitempty"`
@@ -417,9 +417,9 @@ type LoginRequest struct {
 	PqMlkemEnabled *bool `protobuf:"varint,47,opt,name=pqMlkemEnabled,proto3,oneof" json:"pqMlkemEnabled,omitempty"`
 	PqMlkemStrict  *bool `protobuf:"varint,48,opt,name=pqMlkemStrict,proto3,oneof" json:"pqMlkemStrict,omitempty"`
 	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder *string `protobuf:"bytes,50,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
+	SshSessionRecorder *string `protobuf:"bytes,1001,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-	DisableRecorderBanner *bool `protobuf:"varint,51,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
+	DisableRecorderBanner *bool `protobuf:"varint,1002,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -1585,9 +1585,9 @@ type GetConfigResponse struct {
 	ServerVNCAllowed              bool   `protobuf:"varint,30,opt,name=serverVNCAllowed,proto3" json:"serverVNCAllowed,omitempty"`
 	DisableVNCApproval            bool   `protobuf:"varint,31,opt,name=disableVNCApproval,proto3" json:"disableVNCApproval,omitempty"`
 	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder string `protobuf:"bytes,35,opt,name=sshSessionRecorder,proto3" json:"sshSessionRecorder,omitempty"`
+	SshSessionRecorder string `protobuf:"bytes,1000,opt,name=sshSessionRecorder,proto3" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-	DisableRecorderBanner bool `protobuf:"varint,36,opt,name=disableRecorderBanner,proto3" json:"disableRecorderBanner,omitempty"`
+	DisableRecorderBanner bool `protobuf:"varint,1001,opt,name=disableRecorderBanner,proto3" json:"disableRecorderBanner,omitempty"`
 	// mDMManagedFields lists the names of configuration keys whose value is
 	// currently enforced by an MDM policy. Names match mdm.Key* constants
 	// (e.g. "managementURL", "disableClientRoutes"). UI/CLI clients should
@@ -2748,7 +2748,7 @@ type FullStatus struct {
 	NetworksRevision uint64          `protobuf:"varint,11,opt,name=networksRevision,proto3" json:"networksRevision,omitempty"`
 	VncServerState   *VNCServerState `protobuf:"bytes,12,opt,name=vncServerState,proto3" json:"vncServerState,omitempty"`
 	// birddropEnabled reports whether this peer accepts inbound file offers
-	BirddropEnabled bool `protobuf:"varint,13,opt,name=birddropEnabled,proto3" json:"birddropEnabled,omitempty"`
+	BirddropEnabled bool `protobuf:"varint,1000,opt,name=birddropEnabled,proto3" json:"birddropEnabled,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -4818,7 +4818,7 @@ type SetConfigRequest struct {
 	OptionalPreSharedKey  *string  `protobuf:"bytes,8,opt,name=optionalPreSharedKey,proto3,oneof" json:"optionalPreSharedKey,omitempty"`
 	DisableAutoConnect    *bool    `protobuf:"varint,9,opt,name=disableAutoConnect,proto3,oneof" json:"disableAutoConnect,omitempty"`
 	ServerSSHAllowed      *bool    `protobuf:"varint,10,opt,name=serverSSHAllowed,proto3,oneof" json:"serverSSHAllowed,omitempty"`
-	AllowBirdDrop         *bool    `protobuf:"varint,44,opt,name=allowBirdDrop,proto3,oneof" json:"allowBirdDrop,omitempty"`
+	AllowBirdDrop         *bool    `protobuf:"varint,1000,opt,name=allowBirdDrop,proto3,oneof" json:"allowBirdDrop,omitempty"`
 	RosenpassPermissive   *bool    `protobuf:"varint,11,opt,name=rosenpassPermissive,proto3,oneof" json:"rosenpassPermissive,omitempty"`
 	NetworkMonitor        *bool    `protobuf:"varint,12,opt,name=networkMonitor,proto3,oneof" json:"networkMonitor,omitempty"`
 	DisableClientRoutes   *bool    `protobuf:"varint,13,opt,name=disable_client_routes,json=disableClientRoutes,proto3,oneof" json:"disable_client_routes,omitempty"`
@@ -4862,9 +4862,9 @@ type SetConfigRequest struct {
 	PqMlkemEnabled *bool `protobuf:"varint,42,opt,name=pqMlkemEnabled,proto3,oneof" json:"pqMlkemEnabled,omitempty"`
 	PqMlkemStrict  *bool `protobuf:"varint,43,opt,name=pqMlkemStrict,proto3,oneof" json:"pqMlkemStrict,omitempty"`
 	// sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-	SshSessionRecorder *string `protobuf:"bytes,45,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
+	SshSessionRecorder *string `protobuf:"bytes,1001,opt,name=sshSessionRecorder,proto3,oneof" json:"sshSessionRecorder,omitempty"`
 	// disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-	DisableRecorderBanner *bool `protobuf:"varint,46,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
+	DisableRecorderBanner *bool `protobuf:"varint,1002,opt,name=disableRecorderBanner,proto3,oneof" json:"disableRecorderBanner,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -8906,7 +8906,7 @@ var File_daemon_proto protoreflect.FileDescriptor
 const file_daemon_proto_rawDesc = "" +
 	"\n" +
 	"\fdaemon.proto\x12\x06daemon\x1a google/protobuf/descriptor.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/duration.proto\"\x0e\n" +
-	"\fEmptyRequest\"\xfe\x18\n" +
+	"\fEmptyRequest\"\x81\x19\n" +
 	"\fLoginRequest\x12\x1a\n" +
 	"\bsetupKey\x18\x01 \x01(\tR\bsetupKey\x12&\n" +
 	"\fpreSharedKey\x18\x02 \x01(\tB\x02\x18\x01R\fpreSharedKey\x12$\n" +
@@ -8923,8 +8923,8 @@ const file_daemon_proto_rawDesc = "" +
 	"\rwireguardPort\x18\f \x01(\x03H\x02R\rwireguardPort\x88\x01\x01\x127\n" +
 	"\x14optionalPreSharedKey\x18\r \x01(\tH\x03R\x14optionalPreSharedKey\x88\x01\x01\x123\n" +
 	"\x12disableAutoConnect\x18\x0e \x01(\bH\x04R\x12disableAutoConnect\x88\x01\x01\x12/\n" +
-	"\x10serverSSHAllowed\x18\x0f \x01(\bH\x05R\x10serverSSHAllowed\x88\x01\x01\x12)\n" +
-	"\rallowBirdDrop\x181 \x01(\bH\x06R\rallowBirdDrop\x88\x01\x01\x125\n" +
+	"\x10serverSSHAllowed\x18\x0f \x01(\bH\x05R\x10serverSSHAllowed\x88\x01\x01\x12*\n" +
+	"\rallowBirdDrop\x18\xe8\a \x01(\bH\x06R\rallowBirdDrop\x88\x01\x01\x125\n" +
 	"\x13rosenpassPermissive\x18\x10 \x01(\bH\aR\x13rosenpassPermissive\x88\x01\x01\x120\n" +
 	"\x13extraIFaceBlacklist\x18\x11 \x03(\tR\x13extraIFaceBlacklist\x12+\n" +
 	"\x0enetworkMonitor\x18\x12 \x01(\bH\bR\x0enetworkMonitor\x88\x01\x01\x12J\n" +
@@ -8961,9 +8961,9 @@ const file_daemon_proto_rawDesc = "" +
 	"\vforce_relay\x18. \x01(\bH\"R\n" +
 	"forceRelay\x88\x01\x01\x12+\n" +
 	"\x0epqMlkemEnabled\x18/ \x01(\bH#R\x0epqMlkemEnabled\x88\x01\x01\x12)\n" +
-	"\rpqMlkemStrict\x180 \x01(\bH$R\rpqMlkemStrict\x88\x01\x01\x123\n" +
-	"\x12sshSessionRecorder\x182 \x01(\tH%R\x12sshSessionRecorder\x88\x01\x01\x129\n" +
-	"\x15disableRecorderBanner\x183 \x01(\bH&R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
+	"\rpqMlkemStrict\x180 \x01(\bH$R\rpqMlkemStrict\x88\x01\x01\x124\n" +
+	"\x12sshSessionRecorder\x18\xe9\a \x01(\tH%R\x12sshSessionRecorder\x88\x01\x01\x12:\n" +
+	"\x15disableRecorderBanner\x18\xea\a \x01(\bH&R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
 	"\x11_rosenpassEnabledB\x10\n" +
 	"\x0e_interfaceNameB\x10\n" +
 	"\x0e_wireguardPortB\x17\n" +
@@ -9064,7 +9064,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\fDownResponse\"P\n" +
 	"\x10GetConfigRequest\x12 \n" +
 	"\vprofileName\x18\x01 \x01(\tR\vprofileName\x12\x1a\n" +
-	"\busername\x18\x02 \x01(\tR\busername\"\x89\f\n" +
+	"\busername\x18\x02 \x01(\tR\busername\"\x8b\f\n" +
 	"\x11GetConfigResponse\x12$\n" +
 	"\rmanagementUrl\x18\x01 \x01(\tR\rmanagementUrl\x12\x1e\n" +
 	"\n" +
@@ -9099,9 +9099,9 @@ const file_daemon_proto_rawDesc = "" +
 	"\fdisable_ipv6\x18\x1b \x01(\bR\vdisableIpv6\x12,\n" +
 	"\x11remoteJobsAllowed\x18\x1d \x01(\bR\x11remoteJobsAllowed\x12*\n" +
 	"\x10serverVNCAllowed\x18\x1e \x01(\bR\x10serverVNCAllowed\x12.\n" +
-	"\x12disableVNCApproval\x18\x1f \x01(\bR\x12disableVNCApproval\x12.\n" +
-	"\x12sshSessionRecorder\x18# \x01(\tR\x12sshSessionRecorder\x124\n" +
-	"\x15disableRecorderBanner\x18$ \x01(\bR\x15disableRecorderBanner\x12*\n" +
+	"\x12disableVNCApproval\x18\x1f \x01(\bR\x12disableVNCApproval\x12/\n" +
+	"\x12sshSessionRecorder\x18\xe8\a \x01(\tR\x12sshSessionRecorder\x125\n" +
+	"\x15disableRecorderBanner\x18\xe9\a \x01(\bR\x15disableRecorderBanner\x12*\n" +
 	"\x10mDMManagedFields\x18\x1c \x03(\tR\x10mDMManagedFields\x12\x1f\n" +
 	"\vforce_relay\x18  \x01(\bR\n" +
 	"forceRelay\x12&\n" +
@@ -9181,7 +9181,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\tinitiator\x18\x05 \x01(\tR\tinitiator\"^\n" +
 	"\x0eVNCServerState\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
-	"\bsessions\x18\x02 \x03(\v2\x16.daemon.VNCSessionInfoR\bsessions\"\xc9\x05\n" +
+	"\bsessions\x18\x02 \x03(\v2\x16.daemon.VNCSessionInfoR\bsessions\"\xca\x05\n" +
 	"\n" +
 	"FullStatus\x12A\n" +
 	"\x0fmanagementState\x18\x01 \x01(\v2\x17.daemon.ManagementStateR\x0fmanagementState\x125\n" +
@@ -9197,8 +9197,8 @@ const file_daemon_proto_rawDesc = "" +
 	"\x0esshServerState\x18\n" +
 	" \x01(\v2\x16.daemon.SSHServerStateR\x0esshServerState\x12*\n" +
 	"\x10networksRevision\x18\v \x01(\x04R\x10networksRevision\x12>\n" +
-	"\x0evncServerState\x18\f \x01(\v2\x16.daemon.VNCServerStateR\x0evncServerState\x12(\n" +
-	"\x0fbirddropEnabled\x18\r \x01(\bR\x0fbirddropEnabled\"\x15\n" +
+	"\x0evncServerState\x18\f \x01(\v2\x16.daemon.VNCServerStateR\x0evncServerState\x12)\n" +
+	"\x0fbirddropEnabled\x18\xe8\a \x01(\bR\x0fbirddropEnabled\"\x15\n" +
 	"\x13ListNetworksRequest\"?\n" +
 	"\x14ListNetworksResponse\x12'\n" +
 	"\x06routes\x18\x01 \x03(\v2\x0f.daemon.NetworkR\x06routes\"a\n" +
@@ -9348,7 +9348,7 @@ const file_daemon_proto_rawDesc = "" +
 	"\f_profileNameB\v\n" +
 	"\t_username\"'\n" +
 	"\x15SwitchProfileResponse\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xa7\x17\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xaa\x17\n" +
 	"\x10SetConfigRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12 \n" +
 	"\vprofileName\x18\x02 \x01(\tR\vprofileName\x12$\n" +
@@ -9360,8 +9360,8 @@ const file_daemon_proto_rawDesc = "" +
 	"\x14optionalPreSharedKey\x18\b \x01(\tH\x03R\x14optionalPreSharedKey\x88\x01\x01\x123\n" +
 	"\x12disableAutoConnect\x18\t \x01(\bH\x04R\x12disableAutoConnect\x88\x01\x01\x12/\n" +
 	"\x10serverSSHAllowed\x18\n" +
-	" \x01(\bH\x05R\x10serverSSHAllowed\x88\x01\x01\x12)\n" +
-	"\rallowBirdDrop\x18, \x01(\bH\x06R\rallowBirdDrop\x88\x01\x01\x125\n" +
+	" \x01(\bH\x05R\x10serverSSHAllowed\x88\x01\x01\x12*\n" +
+	"\rallowBirdDrop\x18\xe8\a \x01(\bH\x06R\rallowBirdDrop\x88\x01\x01\x125\n" +
 	"\x13rosenpassPermissive\x18\v \x01(\bH\aR\x13rosenpassPermissive\x88\x01\x01\x12+\n" +
 	"\x0enetworkMonitor\x18\f \x01(\bH\bR\x0enetworkMonitor\x88\x01\x01\x127\n" +
 	"\x15disable_client_routes\x18\r \x01(\bH\tR\x13disableClientRoutes\x88\x01\x01\x127\n" +
@@ -9398,9 +9398,9 @@ const file_daemon_proto_rawDesc = "" +
 	"\vforce_relay\x18) \x01(\bH\x1fR\n" +
 	"forceRelay\x88\x01\x01\x12+\n" +
 	"\x0epqMlkemEnabled\x18* \x01(\bH R\x0epqMlkemEnabled\x88\x01\x01\x12)\n" +
-	"\rpqMlkemStrict\x18+ \x01(\bH!R\rpqMlkemStrict\x88\x01\x01\x123\n" +
-	"\x12sshSessionRecorder\x18- \x01(\tH\"R\x12sshSessionRecorder\x88\x01\x01\x129\n" +
-	"\x15disableRecorderBanner\x18. \x01(\bH#R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
+	"\rpqMlkemStrict\x18+ \x01(\bH!R\rpqMlkemStrict\x88\x01\x01\x124\n" +
+	"\x12sshSessionRecorder\x18\xe9\a \x01(\tH\"R\x12sshSessionRecorder\x88\x01\x01\x12:\n" +
+	"\x15disableRecorderBanner\x18\xea\a \x01(\bH#R\x15disableRecorderBanner\x88\x01\x01B\x13\n" +
 	"\x11_rosenpassEnabledB\x10\n" +
 	"\x0e_interfaceNameB\x10\n" +
 	"\x0e_wireguardPortB\x17\n" +

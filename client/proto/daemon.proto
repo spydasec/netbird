@@ -8,6 +8,9 @@ option go_package = "/proto";
 
 package daemon;
 
+// Fork-only fields added to upstream messages use numbers from 1000 so they never
+// collide with fields upstream adds.
+
 message EmptyRequest {}
 
 service DaemonService {
@@ -223,7 +226,7 @@ message LoginRequest {
   optional bool disableAutoConnect = 14;
 
   optional bool serverSSHAllowed = 15;
-  optional bool allowBirdDrop = 49;
+  optional bool allowBirdDrop = 1000;
 
   optional bool rosenpassPermissive = 16;
 
@@ -290,10 +293,10 @@ message LoginRequest {
   optional bool pqMlkemStrict = 48;
 
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 50;
+  optional string sshSessionRecorder = 1001;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  optional bool disableRecorderBanner = 51;
+  optional bool disableRecorderBanner = 1002;
 }
 
 message LoginResponse {
@@ -446,10 +449,10 @@ message GetConfigResponse {
   bool disableVNCApproval = 31;
 
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  string sshSessionRecorder = 35;
+  string sshSessionRecorder = 1000;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  bool disableRecorderBanner = 36;
+  bool disableRecorderBanner = 1001;
 
   // mDMManagedFields lists the names of configuration keys whose value is
   // currently enforced by an MDM policy. Names match mdm.Key* constants
@@ -594,7 +597,7 @@ message FullStatus {
   VNCServerState vncServerState = 12;
 
   // birddropEnabled reports whether this peer accepts inbound file offers
-  bool birddropEnabled = 13;
+  bool birddropEnabled = 1000;
 }
 
 // Networks
@@ -857,7 +860,7 @@ message SetConfigRequest {
   optional bool disableAutoConnect = 9;
 
   optional bool serverSSHAllowed = 10;
-  optional bool allowBirdDrop = 44;
+  optional bool allowBirdDrop = 1000;
 
   optional bool rosenpassPermissive = 11;
 
@@ -920,10 +923,10 @@ message SetConfigRequest {
   optional bool pqMlkemStrict = 43;
 
   // sshSessionRecorder is the NetBird IP of the peer that records SSH session output.
-  optional string sshSessionRecorder = 45;
+  optional string sshSessionRecorder = 1001;
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
-  optional bool disableRecorderBanner = 46;
+  optional bool disableRecorderBanner = 1002;
 }
 
 message SetConfigResponse{}
