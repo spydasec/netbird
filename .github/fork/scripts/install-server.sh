@@ -6,7 +6,8 @@
 #
 # Optional, asked during install (or set with the variables below):
 #   PostgreSQL     database for the server instead of SQLite
-#   Reverse proxy  publishes services on *.<domain>; needs a wildcard DNS record
+#   Reverse proxy  publishes services on *.<proxy domain> (default: the NetBird
+#                  domain); needs a wildcard DNS record
 #   CrowdSec       blocks malicious IPs at Caddy and the reverse proxy, and can
 #                  restrict the dashboard to (or block) countries
 #   MCP            an endpoint at https://<domain>/api/mcp for AI assistants,
@@ -29,6 +30,7 @@
 #     NETBIRD_DOMAIN=netbird.example.com \
 #     NETBIRD_ENABLE_POSTGRES=true \
 #     NETBIRD_ENABLE_PROXY=true \
+#     NETBIRD_PROXY_DOMAIN=apps.example.com \
 #     NETBIRD_ENABLE_CROWDSEC=true \
 #     NETBIRD_ALLOWED_COUNTRIES=US,CA \
 #     NETBIRD_ENABLE_MCP=true \
@@ -167,7 +169,7 @@ resolves() {
   fi
 }
 
-validate_domain() {
+validate_domain_name() {
   local domain="$1"
 
   [[ -n "$domain" ]] || die "Domain cannot be empty."
@@ -177,8 +179,28 @@ validate_domain() {
   [[ "$domain" == *.* ]] || die "Domain must be a fully-qualified domain name, for example netbird.example.com."
   [[ "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] ||
     die "Invalid domain: $domain"
+}
+
+validate_domain() {
+  validate_domain_name "$1"
   # Let's Encrypt requires the domain to resolve publicly to this server.
-  resolves "$domain" || die "Domain does not resolve in DNS: $domain"
+  resolves "$1" || die "Domain does not resolve in DNS: $1"
+}
+
+# configure_proxy_domain sets PROXY_DOMAIN, the domain whose subdomains the
+# reverse proxy publishes services on.
+configure_proxy_domain() {
+  PROXY_DOMAIN="$(read_value NETBIRD_PROXY_DOMAIN \
+    "Reverse proxy domain (services are published on *.<domain>)" "$DOMAIN")"
+  PROXY_DOMAIN="${PROXY_DOMAIN#\*.}"
+  PROXY_DOMAIN="${PROXY_DOMAIN,,}"
+  validate_domain_name "$PROXY_DOMAIN"
+  # Caddy passes every *.<proxy domain> connection to the reverse proxy, which
+  # would swallow the dashboard if it were one of those names.
+  [[ "${DOMAIN,,}" != *".${PROXY_DOMAIN}" || "${DOMAIN,,}" == *.*".${PROXY_DOMAIN}" ]] ||
+    die "The reverse proxy domain cannot be ${PROXY_DOMAIN}: *.${PROXY_DOMAIN} would include the dashboard (${DOMAIN})."
+  resolves "nb-wildcard-check.${PROXY_DOMAIN}" ||
+    die "The reverse proxy needs a wildcard DNS record: *.${PROXY_DOMAIN} must point to this server."
 }
 
 # normalize_countries "us, ca" -> "US CA"; dies on anything but 2-letter codes
@@ -197,11 +219,9 @@ configure() {
   validate_domain "$DOMAIN"
 
   ENABLE_POSTGRES="$(read_yes_no NETBIRD_ENABLE_POSTGRES "Use PostgreSQL instead of SQLite?" true)"
-  ENABLE_PROXY="$(read_yes_no NETBIRD_ENABLE_PROXY \
-    "Enable the reverse proxy, publishing services on *.${DOMAIN}?" true)"
-  if [[ "$ENABLE_PROXY" == "true" ]] && ! resolves "nb-wildcard-check.${DOMAIN}"; then
-    die "The reverse proxy needs a wildcard DNS record: *.${DOMAIN} must point to this server."
-  fi
+  ENABLE_PROXY="$(read_yes_no NETBIRD_ENABLE_PROXY "Enable the reverse proxy?" true)"
+  PROXY_DOMAIN=""
+  [[ "$ENABLE_PROXY" == "true" ]] && configure_proxy_domain
   AGENT_NETWORK=off
   if [[ "$ENABLE_PROXY" == "true" ]]; then
     AGENT_NETWORK="$(read_value NETBIRD_AGENT_NETWORK \
@@ -500,7 +520,7 @@ NB_PROXY_LOG_LEVEL=info
 # Reach management over the internal Docker network
 NB_PROXY_MANAGEMENT_ADDRESS=http://server:80
 NB_PROXY_ALLOW_INSECURE=true
-NB_PROXY_DOMAIN=${DOMAIN}
+NB_PROXY_DOMAIN=${PROXY_DOMAIN}
 NB_PROXY_ADDRESS=:8443
 NB_PROXY_TOKEN=${PROXY_TOKEN}
 NB_PROXY_CERTIFICATE_DIRECTORY=/certs
@@ -575,7 +595,7 @@ render_caddyfile() {
 		# Services published by the reverse proxy: pass TLS through untouched.
 		listener_wrappers {
 			layer4 {
-				@passthrough tls sni *.${DOMAIN}
+				@passthrough tls sni *.${PROXY_DOMAIN}
 				route @passthrough {
 					proxy proxy:8443 {
 						proxy_protocol v2
@@ -1001,7 +1021,7 @@ EOF
     cat <<EOF
   51820/udp                  reverse proxy (optional, direct peer connections)
 
-Reverse proxy: services are published on *.${DOMAIN}. To serve another domain,
+Reverse proxy: services are published on *.${PROXY_DOMAIN}. To serve another domain,
 add its name to the @passthrough line in the Caddyfile and restart Caddy.
 EOF
   fi
