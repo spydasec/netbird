@@ -332,6 +332,10 @@ NetBird SSH session recorder installed
 Recorder NetBird IP: ${RECORDER_IP}
 Web UI:              http://${RECORDER_IP}:${HTTP_PORT}   (reachable over NetBird only)
 
+If peer approval is enabled (Settings > Authentication), approve this peer in
+the dashboard's Peers list first: until then it cannot reach or be reached by
+any other peer.
+
 Record a peer's SSH sessions by running on that peer:
 
   netbird up --allow-server-ssh --ssh-session-recorder ${RECORDER_IP}

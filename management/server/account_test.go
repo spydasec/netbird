@@ -54,6 +54,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
 	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/instance"
+	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
 	"github.com/netbirdio/netbird/management/server/job"
 	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
 	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
@@ -3891,6 +3892,11 @@ func TestAccount_UserGroupsRemoveFromPeers(t *testing.T) {
 // reads the twin (nmdata) store, the production path on sqlite and postgres.
 func createManagerWithNetworkMapStore(t testing.TB) (*DefaultAccountManager, *update_channel.PeersUpdateManager) {
 	t.Helper()
+	return createManagerWithNetworkMapStoreAndValidator(t, MockIntegratedValidator{})
+}
+
+func createManagerWithNetworkMapStoreAndValidator(t testing.TB, validator integrated_validator.IntegratedValidator) (*DefaultAccountManager, *update_channel.PeersUpdateManager) {
+	t.Helper()
 
 	if engine := os.Getenv("NETBIRD_STORE_ENGINE"); engine != "" && !strings.EqualFold(engine, string(types.SqliteStoreEngine)) {
 		t.Skipf("network map store test needs the sqlite engine, got %s", engine)
@@ -3906,13 +3912,13 @@ func createManagerWithNetworkMapStore(t testing.TB) (*DefaultAccountManager, *up
 		Finish()
 	require.NoError(t, err)
 
-	nmdataStore, err := networkmapdbfactory.NewNetworkMapDBStore(context.Background(), nmapStoreConfig, MockIntegratedValidator{}, newSettingsMockManager(t), nil, nil)
+	nmdataStore, err := networkmapdbfactory.NewNetworkMapDBStore(context.Background(), nmapStoreConfig, validator, newSettingsMockManager(t), nil, nil)
 	require.NoError(t, err)
 	sqliteStore, ok := nmdataStore.Store.(*networkmap_sqlite.SqliteStore)
 	require.True(t, ok, "network map store is %T, want *networkmap_sqlite.SqliteStore", nmdataStore.Store)
 	t.Cleanup(func() { assert.NoError(t, sqliteStore.Db.Close()) })
 
-	manager, updateManager, err := buildTestManager(t, store, nmdataStore)
+	manager, updateManager, err := buildTestManagerWithValidator(t, store, nmdataStore, validator)
 	require.NoError(t, err)
 	return manager, updateManager
 }
@@ -3973,6 +3979,11 @@ func newSettingsMockManager(t testing.TB) *settings.MockManager {
 
 func buildTestManager(t testing.TB, store store.Store, nmdataStore *networkmapdb.NetworkMapDBStoreImpl) (*DefaultAccountManager, *update_channel.PeersUpdateManager, error) {
 	t.Helper()
+	return buildTestManagerWithValidator(t, store, nmdataStore, MockIntegratedValidator{})
+}
+
+func buildTestManagerWithValidator(t testing.TB, store store.Store, nmdataStore *networkmapdb.NetworkMapDBStoreImpl, validator integrated_validator.IntegratedValidator) (*DefaultAccountManager, *update_channel.PeersUpdateManager, error) {
+	t.Helper()
 
 	eventStore := &activity.InMemoryEventStore{}
 
@@ -4011,8 +4022,8 @@ func buildTestManager(t testing.TB, store store.Store, nmdataStore *networkmapdb
 	updateManager := update_channel.NewPeersUpdateManager(metrics)
 	requestBuffer := NewAccountRequestBuffer(ctx, store)
 
-	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbird.cloud", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmdataStore)
-	manager, err := BuildManager(ctx, &config.Config{}, store, networkMapController, job.NewJobManager(nil, store, peersManager), nil, "", eventStore, nil, false, MockIntegratedValidator{}, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
+	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, validator, settingsMockManager, "netbird.cloud", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmdataStore)
+	manager, err := BuildManager(ctx, &config.Config{}, store, networkMapController, job.NewJobManager(nil, store, peersManager), nil, "", eventStore, nil, false, validator, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
 	if err != nil {
 		return nil, nil, err
 	}

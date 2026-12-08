@@ -278,6 +278,7 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 	var sshChanged bool
 	var loginExpirationChanged bool
 	var inactivityExpirationChanged bool
+	var approved bool
 	var dnsDomain string
 
 	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
@@ -306,6 +307,8 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 		if err != nil {
 			return err
 		}
+
+		approved = applyPeerApproval(peer, update)
 
 		if peer.Name != update.Name {
 			var newLabel string
@@ -390,6 +393,10 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 
 	if peerLabelChanged {
 		am.StoreEvent(ctx, userID, peer.ID, accountID, activity.PeerRenamed, peer.EventMeta(dnsDomain))
+	}
+
+	if approved {
+		am.StoreEvent(ctx, userID, peer.ID, accountID, activity.PeerApproved, peer.EventMeta(dnsDomain))
 	}
 
 	if loginExpirationChanged {
