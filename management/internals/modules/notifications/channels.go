@@ -207,8 +207,7 @@ func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errInvalid, fmt.Sprintf(format, args...))
 }
 
-// validate checks a channel before it is stored. A disabled channel may lack a
-// target, as the dashboard creates channels before they are configured.
+// validate checks a channel before it is stored.
 func (c *Channel) validate(opts validateOptions) error {
 	switch c.Type {
 	case ChannelEmail, ChannelWebhook, ChannelSlack:
@@ -220,10 +219,8 @@ func (c *Channel) validate(opts validateOptions) error {
 			return invalidf("unknown event type %q", t)
 		}
 	}
+	// The dashboard creates channels, and removes the last recipient, without a target.
 	if c.Target == nil {
-		if c.Enabled {
-			return invalidf("an enabled channel needs a target")
-		}
 		return nil
 	}
 	switch c.Type {

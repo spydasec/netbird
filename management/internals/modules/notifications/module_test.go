@@ -274,7 +274,6 @@ func TestAPI_Validation(t *testing.T) {
 		"bad email": {"type": "email", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"emails": []string{"Eve <eve@example.com>"}}},
 		"unknown event":          {"type": "email", "enabled": false, "event_types": []string{"peer.explode"}},
-		"enabled without target": {"type": "webhook", "enabled": true, "event_types": []string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := f.call(t, testAdminID, http.MethodPost, "/channels", body)
@@ -287,6 +286,10 @@ func TestAPI_Validation(t *testing.T) {
 	created := f.createChannel(t, map[string]any{"type": "webhook", "enabled": false,
 		"event_types": []string{"user.join", "idp.sync.token.expire", "edr.sync.token.expire"}})
 	assert.Equal(t, []any{"user.join"}, created["event_types"])
+
+	// Removing the last recipient of an enabled channel clears its target.
+	created = f.createChannel(t, map[string]any{"type": "slack", "enabled": true, "event_types": []string{"user.join"}})
+	assert.Nil(t, created["target"])
 }
 
 func TestAPI_Authorization(t *testing.T) {
