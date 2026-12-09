@@ -79,3 +79,10 @@ func TestSlackBody_EscapesAccountValues(t *testing.T) {
 	assert.NotContains(t, text, "<https://evil", "or inject a link")
 	assert.Contains(t, text, "&lt;!channel&gt;")
 }
+
+func TestPostJSON_ErrorOmitsURL(t *testing.T) {
+	err := postJSON(context.Background(), newHTTPClient(true), "http://127.0.0.1:1/services/T0/B0/SECRETTOKEN", nil, map[string]string{})
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "SECRETTOKEN")
+	assert.Contains(t, err.Error(), "127.0.0.1:1", "the host is kept for context")
+}

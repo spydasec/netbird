@@ -14,7 +14,7 @@ import (
 	"github.com/netbirdio/netbird/route"
 )
 
-func TestIsRoutingPeer(t *testing.T) {
+func TestRoutingPeerChecker(t *testing.T) {
 	const (
 		accountID = "bf1c8084-ba50-4ce7-9439-34653001fc3b"
 		peerID    = "ct286bi7qv930dsrrug0"
@@ -32,6 +32,7 @@ func TestIsRoutingPeer(t *testing.T) {
 			require.NoError(t, st.SaveRoute(ctx, &route.Route{ID: "r1", AccountID: accountID, PeerGroups: []string{"routers"},
 				Network: netip.MustParsePrefix("10.0.0.0/24"), NetID: "lan", Enabled: true}))
 		},
+		"disabled route": nil,
 		"network router group": func(t *testing.T, st store.Store) {
 			require.NoError(t, st.CreateGroup(ctx, &types.Group{ID: "routers", AccountID: accountID, Name: "routers"}))
 			require.NoError(t, st.AddPeerToGroup(ctx, accountID, peerID, "routers"))
@@ -43,14 +44,23 @@ func TestIsRoutingPeer(t *testing.T) {
 			st, cleanup, err := store.NewTestStoreFromSQL(ctx, "testdata/store.sql", t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(cleanup)
+			if setup == nil {
+				require.NoError(t, st.SaveRoute(ctx, &route.Route{ID: "r1", AccountID: accountID, Peer: peerID,
+					Network: netip.MustParsePrefix("10.0.0.0/24"), NetID: "lan", Enabled: false}))
+				assert.False(t, routingPeerChecker(ctx, st, accountID)(peerID), "a disabled route does not make a routing peer")
+				return
+			}
 
-			assert.False(t, isRoutingPeer(ctx, st, accountID, peerID), "not a routing peer before the setup")
+			assert.False(t, routingPeerChecker(ctx, st, accountID)(peerID), "not a routing peer before the setup")
 			setup(t, st)
-			assert.True(t, isRoutingPeer(ctx, st, accountID, peerID))
+			isRouting := routingPeerChecker(ctx, st, accountID)
 
 			peer, err := st.GetPeerByID(ctx, store.LockingStrengthNone, accountID, peerID)
 			require.NoError(t, err)
-			assert.Equal(t, true, peerRemovedMeta(ctx, st, accountID, peer, "netbird.cloud")["routing_peer"])
+			assert.Equal(t, true, peerRemovedMeta(peer, "netbird.cloud", isRouting)["routing_peer"])
+
+			require.NoError(t, st.RemovePeerFromAllGroups(ctx, peerID))
+			assert.True(t, isRouting(peerID))
 		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,24 +70,27 @@ func New(cfg Config, st store.Store, eventStore activity.Store, perms permission
 	}
 
 	mailer, err := newMailer(cfg.SMTP)
-	if err != nil {
-		return nil, fmt.Errorf("notification email: %w", err)
-	}
-	if mailer == nil {
+	switch {
+	case err != nil:
+		// A mail setting must not stop the management server.
+		log.Errorf("notifications: email is disabled, the SMTP settings are invalid: %v", err)
+	case mailer == nil:
 		log.Info("notifications: no SMTP server configured; email channels cannot be enabled")
-	} else {
+	default:
 		log.Infof("notifications: email is sent through %s (%s)", mailer.addr, mailer.security)
 	}
 
 	allowPrivate := allowPrivateFromEnv()
 	m := &Module{channels: channels, allowPrivate: allowPrivate, http: newHTTPClient(allowPrivate), mailer: mailer}
 	m.dispatch = &dispatcher{
-		channels: channels,
-		store:    st,
-		client:   m,
-		queue:    make(chan *delivery, queueSize),
-		seen:     make(map[string]time.Time),
-		limiters: make(map[string]*rate.Limiter),
+		channels:   channels,
+		store:      st,
+		client:     m,
+		queue:      make(chan *delivery, queueSize),
+		seen:       make(map[string]time.Time),
+		limiters:   make(map[string]*rate.Limiter),
+		gates:      make(map[string]*channelGate),
+		emailLimit: rate.NewLimiter(rate.Every(time.Minute/emailsPerMinute), emailsPerMinute),
 	}
 	m.handler = &handler{m: m, permissions: perms, events: eventStore}
 	m.monitor = newDisconnectMonitor(st, channels, m.dispatch)
@@ -150,6 +154,9 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 	t := d.channel.Target
 	switch d.channel.Type {
 	case ChannelWebhook:
+		if !m.allowPrivate && !strings.HasPrefix(t.URL, "https://") {
+			return permanentError{errors.New("webhook URL must use https")}
+		}
 		return postJSON(ctx, m.http, t.URL, t.Headers, d.n.webhookBody())
 	case ChannelSlack:
 		return postJSON(ctx, m.http, t.URL, nil, d.n.slackBody())

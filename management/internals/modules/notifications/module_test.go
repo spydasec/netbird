@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -191,9 +193,9 @@ func TestDelivery_DisabledChannelGetsNothing(t *testing.T) {
 }
 
 func TestDelivery_RetriesTransientFailuresOnly(t *testing.T) {
-	saved := retryDelays
-	retryDelays = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond}
-	t.Cleanup(func() { retryDelays = saved })
+	saved, savedPause := retryDelays, failurePause
+	retryDelays, failurePause = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond}, 10*time.Millisecond
+	t.Cleanup(func() { retryDelays, failurePause = saved, savedPause })
 
 	f := newFixture(t, true)
 	rcv := newReceiver(t)
@@ -253,7 +255,7 @@ func TestAPI_SlackURLIsMasked(t *testing.T) {
 		"type": "slack", "enabled": true, "event_types": []string{"user.join"},
 		"target": map[string]any{"url": "https://hooks.slack.com/services/T0/B0/secret"},
 	})
-	assert.Equal(t, "https://hooks.slack.com/services/****", created["target"].(map[string]any)["url"])
+	assert.Equal(t, "https://hooks.slack.com/****", created["target"].(map[string]any)["url"])
 
 	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
 	require.NoError(t, err)
@@ -269,11 +271,13 @@ func TestAPI_Validation(t *testing.T) {
 			"target": map[string]any{"url": "http://hooks.example.com/x"}},
 		"reserved header": {"type": "webhook", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "https://hooks.example.com/x", "headers": map[string]string{"Host": "internal"}}},
+		"duplicate header": {"type": "webhook", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://hooks.example.com/x", "headers": map[string]string{"X-A": "1", "x-a": "2"}}},
 		"header injection": {"type": "webhook", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "https://hooks.example.com/x", "headers": map[string]string{"X-A": "a\r\nX-B: b"}}},
 		"bad email": {"type": "email", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"emails": []string{"Eve <eve@example.com>"}}},
-		"unknown event":          {"type": "email", "enabled": false, "event_types": []string{"peer.explode"}},
+		"unknown event": {"type": "email", "enabled": false, "event_types": []string{"peer.explode"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := f.call(t, testAdminID, http.MethodPost, "/channels", body)
@@ -318,4 +322,101 @@ func TestAPI_Authorization(t *testing.T) {
 func TestHookedStore_KeepsDB(t *testing.T) {
 	f := newFixture(t, true)
 	assert.NotNil(t, f.events.DB(), "modules that keep tables in the event store still find its database")
+}
+
+func mustKey(t *testing.T) string {
+	t.Helper()
+	key, err := nbcrypt.GenerateKey()
+	require.NoError(t, err)
+	return key
+}
+
+func TestAPI_SecretsStayWithTheirDestination(t *testing.T) {
+	f := newFixture(t, true)
+	a, b := newReceiver(t), newReceiver(t)
+	created := f.createChannel(t, webhookChannel(a.srv.URL+"/hook", true, EventUserJoin))
+	id := created["id"].(string)
+
+	moved := cloneMap(created)
+	moved["target"].(map[string]any)["url"] = b.srv.URL + "/hook"
+	rec := f.call(t, testAdminID, http.MethodPut, "/channels/"+id, moved)
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "a masked secret does not follow a new URL: %s", rec.Body.String())
+
+	rec = f.call(t, testAdminID, http.MethodPut, "/channels/"+id, created)
+	require.Equal(t, http.StatusOK, rec.Code, "saving the channel as shown keeps it working: %s", rec.Body.String())
+	f.save(t, &activity.Event{Activity: activity.UserJoined, TargetID: testAdminID})
+	require.Eventually(t, func() bool { return len(a.requests()) == 1 }, 5*time.Second, 10*time.Millisecond)
+	assert.Equal(t, "Bearer s3cret", a.requests()[0].header.Get("Authorization"))
+	assert.Empty(t, b.requests())
+}
+
+func TestAPI_WebhookURLIsMasked(t *testing.T) {
+	f := newFixture(t, false)
+	created := f.createChannel(t, map[string]any{
+		"type": "webhook", "enabled": false, "event_types": []string{"user.join"},
+		"target": map[string]any{"url": "https://hooks.example.com/x?token=SECRET"},
+	})
+	assert.Equal(t, "https://hooks.example.com/****", created["target"].(map[string]any)["url"])
+
+	rec := f.call(t, testAdminID, http.MethodPut, "/channels/"+created["id"].(string), created)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, "https://hooks.example.com/x?token=SECRET", ch.Target.URL, "the masked URL sent back keeps the stored one")
+
+	other := cloneMap(created)
+	other["target"].(map[string]any)["url"] = "https://evil.example.com/****"
+	rec = f.call(t, testAdminID, http.MethodPut, "/channels/"+created["id"].(string), other)
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "a mask on another host restores nothing")
+}
+
+func TestDelivery_SlowChannelDoesNotBlockOthers(t *testing.T) {
+	f := newFixture(t, true)
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(func() { close(release); slow.Close() })
+	fast := newReceiver(t)
+	f.createChannel(t, webhookChannel(slow.URL, true, EventUserJoin))
+	f.createChannel(t, webhookChannel(fast.srv.URL, true, EventUserJoin))
+
+	for i := range 8 {
+		f.save(t, &activity.Event{Activity: activity.UserJoined, TargetID: fmt.Sprintf("user-%d", i)})
+	}
+	require.Eventually(t, func() bool { return len(fast.requests()) == 8 }, 3*time.Second, 10*time.Millisecond,
+		"the healthy channel gets every event while the other hangs")
+}
+
+func TestDelivery_RetryStopsWhenChannelIsDeleted(t *testing.T) {
+	saved, savedPause := retryDelays, failurePause
+	retryDelays, failurePause = []time.Duration{300 * time.Millisecond}, 10*time.Millisecond
+	t.Cleanup(func() { retryDelays, failurePause = saved, savedPause })
+
+	f := newFixture(t, true)
+	rcv := newReceiver(t)
+	rcv.statuses = []int{http.StatusServiceUnavailable}
+	created := f.createChannel(t, webhookChannel(rcv.srv.URL, true, EventUserJoin))
+	f.save(t, &activity.Event{Activity: activity.UserJoined, TargetID: testAdminID})
+	require.Eventually(t, func() bool { return len(rcv.requests()) == 1 }, 5*time.Second, 10*time.Millisecond)
+
+	rec := f.call(t, testAdminID, http.MethodDelete, "/channels/"+created["id"].(string), nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	time.Sleep(600 * time.Millisecond)
+	assert.Len(t, rcv.requests(), 1, "the retry was dropped with its channel")
+}
+
+func TestDeliver_RefusesStoredHTTPWithoutOptIn(t *testing.T) {
+	f := newFixture(t, false)
+	err := f.module.deliver(context.Background(), &delivery{
+		channel: &Channel{Type: ChannelWebhook, Target: &Target{URL: "http://hooks.example.com/x"}},
+		n:       &notification{eventType: EventUserJoin},
+	})
+	var permanent permanentError
+	assert.True(t, errors.As(err, &permanent), "an http URL saved while private targets were allowed is not used: %v", err)
+}
+
+func cloneMap(m map[string]any) map[string]any {
+	b, _ := json.Marshal(m)
+	var out map[string]any
+	_ = json.Unmarshal(b, &out)
+	return out
 }

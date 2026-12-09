@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rs/xid"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	nbcrypt "github.com/netbirdio/netbird/util/crypt"
@@ -96,7 +97,9 @@ func (s *channelStore) list(ctx context.Context, accountID string) ([]*Channel, 
 	for i := range rows {
 		c, err := s.fromRow(&rows[i])
 		if err != nil {
-			return nil, err
+			// One unreadable channel must not silence the account's others.
+			log.Warnf("notifications: skipping channel %s: %v", rows[i].ID, err)
+			continue
 		}
 		out = append(out, c)
 	}
@@ -285,7 +288,12 @@ func validateWebhook(t *Target, allowPrivate bool) error {
 	if len(t.Headers) > maxHeaders {
 		return invalidf("at most %d webhook headers", maxHeaders)
 	}
+	seen := make(map[string]bool, len(t.Headers))
 	for k, v := range t.Headers {
+		if seen[strings.ToLower(k)] {
+			return invalidf("header %q is set twice", k)
+		}
+		seen[strings.ToLower(k)] = true
 		if !validHeaderName(k) {
 			return invalidf("invalid header name %q", k)
 		}
@@ -329,12 +337,7 @@ func (c *Channel) maskedTarget() *Target {
 	if c.Target == nil {
 		return nil
 	}
-	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: c.Target.URL}
-	if c.Type == ChannelSlack {
-		if u, err := url.Parse(c.Target.URL); err == nil {
-			out.URL = u.Scheme + "://" + u.Host + "/services/" + masked
-		}
-	}
+	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: maskURL(c.Target.URL)}
 	if len(c.Target.Headers) > 0 {
 		out.Headers = make(map[string]string, len(c.Target.Headers))
 		for k, v := range c.Target.Headers {
@@ -353,12 +356,26 @@ func maskHeaderValue(v string) string {
 	return masked
 }
 
+func maskURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	if (u.Path == "" || u.Path == "/") && u.RawQuery == "" {
+		return u.Scheme + "://" + u.Host + u.Path
+	}
+	return u.Scheme + "://" + u.Host + "/" + masked
+}
+
 func (t *Target) mergeMasked(stored *Target) {
 	if stored == nil {
 		return
 	}
-	if strings.Contains(t.URL, masked) {
+	if t.URL == maskURL(stored.URL) {
 		t.URL = stored.URL
+	}
+	if !sameDestination(t.URL, stored.URL) {
+		return
 	}
 	for k, v := range t.Headers {
 		if !strings.Contains(v, masked) {
@@ -368,6 +385,12 @@ func (t *Target) mergeMasked(stored *Target) {
 			t.Headers[k] = old
 		}
 	}
+}
+
+func sameDestination(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
 }
 
 func (t *Target) hasMasked() bool {

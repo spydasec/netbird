@@ -32,6 +32,8 @@ type fakeSMTP struct {
 	pool          *x509.CertPool
 	offerSTARTTLS bool
 	rcptCode      int
+	refuse        map[string]bool // recipients answered 550
+	dropOnQuit    bool
 
 	mu       sync.Mutex
 	auths    []bool // whether each AUTH arrived over TLS
@@ -106,6 +108,11 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			f.mu.Lock()
 			f.rcpts = append(f.rcpts, line)
 			code := f.rcptCode
+			for addr := range f.refuse {
+				if strings.Contains(line, "<"+addr+">") {
+					code = 550
+				}
+			}
 			f.mu.Unlock()
 			_ = tp.PrintfLine("%d rcpt", code)
 		case "DATA":
@@ -119,7 +126,9 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			f.mu.Unlock()
 			_ = tp.PrintfLine("250 queued")
 		case "QUIT":
-			_ = tp.PrintfLine("221 bye")
+			if !f.dropOnQuit {
+				_ = tp.PrintfLine("221 bye")
+			}
 			return
 		default:
 			_ = tp.PrintfLine("500 unknown")
@@ -263,4 +272,32 @@ func TestDelivery_Email(t *testing.T) {
 	assert.Equal(t, []string{"RCPT TO:<ops@example.com>"}, rcpts)
 	assert.Contains(t, messages[0], "Subject: [NetBird] User joined")
 	assert.Contains(t, messages[0], "User: ", "the joined user is named")
+}
+
+func TestMailer_RefusedRecipientDoesNotBlockOthers(t *testing.T) {
+	f := newFakeSMTP(t, true)
+	f.refuse = map[string]bool{"gone@rcpt.test": true}
+	err := testMailer(t, f, securitySTARTTLS).send(context.Background(), []string{"gone@rcpt.test", "ops@rcpt.test"}, testNotification())
+	require.NoError(t, err, "the message goes to the recipients the server accepts")
+	_, _, messages := f.snapshot()
+	assert.Len(t, messages, 1)
+
+	f.refuse["ops@rcpt.test"] = true
+	err = testMailer(t, f, securitySTARTTLS).send(context.Background(), []string{"gone@rcpt.test", "ops@rcpt.test"}, testNotification())
+	var permanent permanentError
+	assert.True(t, errors.As(err, &permanent), "with every recipient refused it fails for good: %v", err)
+}
+
+func TestMailer_AcceptedMessageIsNotResent(t *testing.T) {
+	f := newFakeSMTP(t, true)
+	f.dropOnQuit = true
+	require.NoError(t, testMailer(t, f, securitySTARTTLS).send(context.Background(), []string{"ops@rcpt.test"}, testNotification()))
+}
+
+func TestNew_InvalidSMTPDisablesEmailOnly(t *testing.T) {
+	f := newFixture(t, false)
+	m, err := New(Config{StoreEncryptionKey: mustKey(t), SMTP: nbconfig.SMTPConfig{Host: "mail", From: "not an address"}},
+		f.st, f.events, nil)
+	require.NoError(t, err, "a bad mail setting must not stop the server")
+	assert.Nil(t, m.mailer)
 }

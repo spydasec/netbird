@@ -2019,8 +2019,9 @@ func deletePeers(ctx context.Context, am *DefaultAccountManager, transaction sto
 
 	dnsDomain := am.networkMapController.GetDNSDomain(settings)
 
+	isRouting := routingPeerChecker(ctx, transaction, accountID)
 	for _, peer := range peers {
-		removedMeta := peerRemovedMeta(ctx, transaction, accountID, peer, dnsDomain)
+		removedMeta := peerRemovedMeta(peer, dnsDomain, isRouting)
 		if err := transaction.RemovePeerFromAllGroups(ctx, peer.ID); err != nil {
 			return nil, fmt.Errorf("failed to remove peer %s from groups", peer.ID)
 		}

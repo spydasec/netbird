@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 )
 
@@ -93,10 +95,24 @@ func (m *mailer) send(ctx context.Context, to []string, n *notification) error {
 	if err := c.Mail(m.from.Address); err != nil {
 		return classifySMTP(fmt.Errorf("MAIL FROM: %w", err))
 	}
+	accepted := 0
+	var rcptErr error
 	for _, rcpt := range to {
-		if err := c.Rcpt(rcpt); err != nil {
-			return classifySMTP(fmt.Errorf("RCPT TO: %w", err))
+		err := c.Rcpt(rcpt)
+		if err == nil {
+			accepted++
+			continue
 		}
+		rcptErr = classifySMTP(fmt.Errorf("RCPT TO: %w", err))
+		var permanent permanentError
+		if !errors.As(rcptErr, &permanent) {
+			return rcptErr
+		}
+		// One refused address must not cost the other recipients their mail.
+		log.Warnf("notifications: mail server refused a recipient: %v", err)
+	}
+	if accepted == 0 {
+		return rcptErr
 	}
 	w, err := c.Data()
 	if err != nil {
@@ -108,7 +124,11 @@ func (m *mailer) send(ctx context.Context, to []string, n *notification) error {
 	if err := w.Close(); err != nil {
 		return classifySMTP(fmt.Errorf("end message: %w", err))
 	}
-	return c.Quit()
+	// The message is accepted; a failed goodbye must not cause a resend.
+	if err := c.Quit(); err != nil {
+		log.Debugf("notifications: SMTP QUIT: %v", err)
+	}
+	return nil
 }
 
 func (m *mailer) connect(ctx context.Context) (*smtp.Client, error) {

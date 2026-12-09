@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	neturl "net/url"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +31,11 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b:1::/48"),
 	netip.MustParsePrefix("2001:db8::/32"),
 	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("::/96"),     // IPv4-compatible
+	netip.MustParsePrefix("fec0::/10"), // site-local
+	netip.MustParsePrefix("2002::/16"), // 6to4
+	netip.MustParsePrefix("2001::/32"), // Teredo
+	netip.MustParsePrefix("100::/64"),  // discard
 }
 
 var errPrivateTarget = errors.New("destination is not a public address")
@@ -97,6 +103,10 @@ func postJSON(ctx context.Context, client *http.Client, url string, headers map[
 
 	resp, err := client.Do(req)
 	if err != nil {
+		var urlErr *neturl.Error
+		if errors.As(err, &urlErr) {
+			err = fmt.Errorf("post to %s: %w", req.URL.Host, urlErr.Err)
+		}
 		if errors.Is(err, errPrivateTarget) {
 			return permanentError{err}
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -160,6 +161,7 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, err)
 		return
 	}
+	h.m.dispatch.forget(stored.ID)
 	h.audit(r.Context(), accountID, userID, stored, activity.NotificationChannelDeleted)
 	util.WriteJSONObject(r.Context(), w, util.EmptyObject{})
 }
@@ -170,7 +172,7 @@ func (h *handler) save(ctx context.Context, c, stored *Channel) error {
 			c.Target.mergeMasked(stored.Target)
 		}
 		if c.Target.hasMasked() {
-			return invalidf("a masked value was sent for a secret that is not stored; enter it again")
+			return invalidf("enter the secrets again: they are not kept when the destination changes")
 		}
 	}
 	if err := c.validate(validateOptions{allowPrivate: h.m.allowPrivate, emailAvailable: h.m.mailer != nil}); err != nil {
@@ -266,9 +268,22 @@ func (h *handler) audit(ctx context.Context, accountID, userID string, c *Channe
 		InitiatorID: userID,
 		TargetID:    c.ID,
 		AccountID:   accountID,
-		Meta:        map[string]any{"type": string(c.Type)},
+		Meta:        auditMeta(c),
 	})
 	if err != nil {
 		log.WithContext(ctx).Warnf("failed to store notification channel event: %v", err)
 	}
+}
+
+func auditMeta(c *Channel) map[string]any {
+	meta := map[string]any{"type": string(c.Type)}
+	if c.Target == nil {
+		return meta
+	}
+	if c.Type == ChannelEmail {
+		meta["recipients"] = len(c.Target.Emails)
+	} else if u, err := url.Parse(c.Target.URL); err == nil {
+		meta["host"] = u.Host
+	}
+	return meta
 }

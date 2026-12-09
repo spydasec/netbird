@@ -70,9 +70,10 @@ func firstNonEmpty(values ...string) string {
 }
 
 type delivery struct {
-	channel *Channel
-	n       *notification
-	attempt int
+	channel  *Channel
+	n        *notification
+	attempt  int
+	admitted bool
 }
 
 type dispatcher struct {
@@ -84,9 +85,12 @@ type dispatcher struct {
 
 	queue chan *delivery
 
-	mu       sync.Mutex
-	seen     map[string]time.Time
-	limiters map[string]*rate.Limiter
+	mu         sync.Mutex
+	seen       map[string]time.Time
+	lastPrune  time.Time
+	limiters   map[string]*rate.Limiter
+	gates      map[string]*channelGate
+	emailLimit *rate.Limiter
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -165,10 +169,13 @@ func (d *dispatcher) duplicate(ev *activity.Event, t EventType) bool {
 	now := time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for k, at := range d.seen {
-		if now.Sub(at) > dedupeWindow {
-			delete(d.seen, k)
+	if now.Sub(d.lastPrune) > dedupeWindow {
+		for k, at := range d.seen {
+			if now.Sub(at) > dedupeWindow {
+				delete(d.seen, k)
+			}
 		}
+		d.lastPrune = now
 	}
 	if at, ok := d.seen[key]; ok && now.Sub(at) <= dedupeWindow {
 		return true
@@ -245,26 +252,121 @@ func (d *dispatcher) allow(channelID string) bool {
 	return l.Allow()
 }
 
-func (d *dispatcher) attempt(job *delivery) {
-	if job.attempt == 0 && !d.allow(job.channel.ID) {
-		log.Warnf("notifications: channel %s is over its rate limit, dropping %s", job.channel.ID, job.n.eventType)
+type channelGate struct {
+	busy        bool
+	pausedUntil time.Time
+	waiting     []*delivery
+}
+
+const maxWaiting = 100
+
+var failurePause = 30 * time.Second
+
+const emailsPerMinute = 60
+
+func (d *dispatcher) forget(channelID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.limiters, channelID)
+	delete(d.gates, channelID)
+}
+
+func (d *dispatcher) enter(job *delivery) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	g, ok := d.gates[job.channel.ID]
+	if !ok {
+		g = &channelGate{}
+		d.gates[job.channel.ID] = g
+	}
+	if wait := time.Until(g.pausedUntil); wait > 0 {
+		d.later(wait, job)
+		return false
+	}
+	if g.busy {
+		if len(g.waiting) >= maxWaiting {
+			log.Warnf("notifications: channel %s has too many waiting deliveries, dropping %s", job.channel.ID, job.n.eventType)
+			return false
+		}
+		g.waiting = append(g.waiting, job)
+		return false
+	}
+	g.busy = true
+	return true
+}
+
+func (d *dispatcher) leave(channelID string, failed bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	g, ok := d.gates[channelID]
+	if !ok {
 		return
 	}
+	g.busy = false
+	delay := time.Duration(0)
+	if failed {
+		g.pausedUntil = time.Now().Add(failurePause)
+		delay = failurePause
+	}
+	if len(g.waiting) == 0 {
+		return
+	}
+	next := g.waiting[0]
+	g.waiting = g.waiting[1:]
+	d.later(delay, next)
+}
+
+func (d *dispatcher) later(delay time.Duration, job *delivery) {
+	time.AfterFunc(delay, func() {
+		if d.ctx.Err() == nil {
+			d.enqueue(job)
+		}
+	})
+}
+
+func (d *dispatcher) attempt(job *delivery) {
+	if !job.admitted {
+		if !d.allow(job.channel.ID) {
+			log.Warnf("notifications: channel %s is over its rate limit, dropping %s", job.channel.ID, job.n.eventType)
+			return
+		}
+		job.admitted = true
+	}
+	if job.attempt > 0 && !d.refresh(job) {
+		return
+	}
+	if !d.enter(job) {
+		return
+	}
+	if job.channel.Type == ChannelEmail && d.emailLimit != nil && !d.emailLimit.Allow() {
+		d.leave(job.channel.ID, false)
+		log.Warnf("notifications: server email limit reached, dropping %s for channel %s", job.n.eventType, job.channel.ID)
+		return
+	}
+
 	err := d.client.deliver(d.ctx, job)
+	var permanent permanentError
+	isPermanent := errors.As(err, &permanent)
+	d.leave(job.channel.ID, err != nil && !isPermanent)
 	if err == nil {
 		return
 	}
-	var permanent permanentError
-	if errors.As(err, &permanent) || job.attempt >= len(retryDelays) {
+	if isPermanent || job.attempt >= len(retryDelays) {
 		log.Warnf("notifications: deliver %s to %s channel %s failed: %v", job.n.eventType, job.channel.Type, job.channel.ID, err)
 		return
 	}
 	log.Debugf("notifications: deliver %s to channel %s failed, retrying: %v", job.n.eventType, job.channel.ID, err)
 	delay := retryDelays[job.attempt]
 	job.attempt++
-	time.AfterFunc(delay, func() {
-		if d.ctx.Err() == nil {
-			d.enqueue(job)
-		}
-	})
+	d.later(delay, job)
+}
+
+func (d *dispatcher) refresh(job *delivery) bool {
+	c, err := d.channels.get(d.ctx, job.channel.AccountID, job.channel.ID)
+	if err != nil || !c.subscribes(job.n.eventType) {
+		log.Debugf("notifications: dropping retry of %s: channel %s changed or was removed", job.n.eventType, job.channel.ID)
+		return false
+	}
+	job.channel = c
+	return true
 }
