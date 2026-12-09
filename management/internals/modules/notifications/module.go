@@ -43,9 +43,12 @@ type Module struct {
 	handler      *handler
 	http         *http.Client
 	mailer       *mailer
+	monitor      *disconnectMonitor
 	allowPrivate bool
 
-	stopOnce sync.Once
+	stopOnce      sync.Once
+	cancelMonitor context.CancelFunc
+	monitorDone   chan struct{}
 }
 
 func New(cfg Config, st store.Store, eventStore activity.Store, perms permissions.Manager) (*Module, error) {
@@ -86,6 +89,7 @@ func New(cfg Config, st store.Store, eventStore activity.Store, perms permission
 		limiters: make(map[string]*rate.Limiter),
 	}
 	m.handler = &handler{m: m, permissions: perms, events: eventStore}
+	m.monitor = newDisconnectMonitor(st, channels, m.dispatch)
 	return m, nil
 }
 
@@ -113,10 +117,19 @@ func deriveKey(storeKey, domain string) string {
 
 func (m *Module) Start(ctx context.Context) {
 	m.dispatch.start(ctx)
+	monitorCtx, cancel := context.WithCancel(ctx)
+	m.cancelMonitor, m.monitorDone = cancel, make(chan struct{})
+	go m.monitor.run(monitorCtx, m.monitorDone)
 }
 
 func (m *Module) Stop() {
-	m.stopOnce.Do(m.dispatch.stop)
+	m.stopOnce.Do(func() {
+		if m.cancelMonitor != nil {
+			m.cancelMonitor()
+			<-m.monitorDone
+		}
+		m.dispatch.stop()
+	})
 }
 
 func (m *Module) Notify(ev *activity.Event) {

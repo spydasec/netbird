@@ -180,17 +180,17 @@ func TestMailer_SendsOverSTARTTLS(t *testing.T) {
 	f := newFakeSMTP(t, true)
 	m := testMailer(t, f, securitySTARTTLS)
 
-	require.NoError(t, m.send(context.Background(), []string{"a@example.com", "b@example.com"}, testNotification()))
+	require.NoError(t, m.send(context.Background(), []string{"alice@rcpt.test", "bob@rcpt.test"}, testNotification()))
 
 	auths, rcpts, messages := f.snapshot()
 	assert.Equal(t, []bool{true}, auths, "credentials are sent once, and only after STARTTLS")
-	assert.Equal(t, []string{"RCPT TO:<a@example.com>", "RCPT TO:<b@example.com>"}, rcpts)
+	assert.Equal(t, []string{"RCPT TO:<alice@rcpt.test>", "RCPT TO:<bob@rcpt.test>"}, rcpts)
 	require.Len(t, messages, 1)
 	msg := messages[0]
 	headers, body, _ := strings.Cut(msg, "\n\n")
 	assert.Contains(t, headers, "Subject: [NetBird] Peer added")
 	assert.Contains(t, headers, "To: undisclosed-recipients:;", "recipients do not see each other")
-	assert.NotContains(t, headers, "a@example.com")
+	assert.NotContains(t, headers, "rcpt.test")
 	assert.NotContains(t, headers, "attacker@evil.example", "a peer name cannot add a header")
 	assert.Contains(t, body, "laptop  Bcc: attacker@evil.example", "account values stay on one body line")
 }

@@ -384,3 +384,17 @@ func (t *Target) hasMasked() bool {
 	}
 	return false
 }
+
+func (s *channelStore) accountsSubscribedTo(ctx context.Context, t EventType) ([]string, error) {
+	var rows []channelRow
+	if err := s.table(ctx).Select("account_id", "event_types").Where("enabled = ?", true).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list notification channels: %w", err)
+	}
+	var out []string
+	for _, r := range rows {
+		if slices.Contains(r.EventTypes, t) && !slices.Contains(out, r.AccountID) {
+			out = append(out, r.AccountID)
+		}
+	}
+	return out, nil
+}

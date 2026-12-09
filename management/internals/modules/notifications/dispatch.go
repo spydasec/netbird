@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/xid"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
 
@@ -55,6 +56,7 @@ func (n *notification) details() [][2]string {
 		add("By", firstNonEmpty(n.initiator.Email, n.initiator.Name, n.initiator.ID))
 	}
 	add("Setup key", n.meta["setup_key_name"])
+	add("Last seen", n.meta["last_seen"])
 	return out
 }
 
@@ -124,10 +126,17 @@ func (d *dispatcher) notify(ev *activity.Event) {
 	if len(types) == 0 || d.ctx == nil || d.ctx.Err() != nil {
 		return
 	}
-	go d.fanOut(ev, types)
+	go d.fanOut(ev, types, true)
 }
 
-func (d *dispatcher) fanOut(ev *activity.Event, types []EventType) {
+func (d *dispatcher) notifyDirect(ev *activity.Event, t EventType) {
+	if d.ctx == nil || d.ctx.Err() != nil {
+		return
+	}
+	go d.fanOut(ev, []EventType{t}, false)
+}
+
+func (d *dispatcher) fanOut(ev *activity.Event, types []EventType, dedupe bool) {
 	ctx := d.ctx
 	channels, err := d.channels.list(ctx, ev.AccountID)
 	if err != nil {
@@ -135,7 +144,7 @@ func (d *dispatcher) fanOut(ev *activity.Event, types []EventType) {
 		return
 	}
 	for _, t := range types {
-		if d.duplicate(ev, t) {
+		if dedupe && d.duplicate(ev, t) {
 			continue
 		}
 		var n *notification
@@ -168,9 +177,16 @@ func (d *dispatcher) duplicate(ev *activity.Event, t EventType) bool {
 	return false
 }
 
+func notificationID(ev *activity.Event, t EventType) string {
+	if ev.ID == 0 {
+		return xid.New().String() + "-" + string(t)
+	}
+	return strconv.FormatUint(ev.ID, 10) + "-" + string(t)
+}
+
 func (d *dispatcher) build(ctx context.Context, ev *activity.Event, t EventType) *notification {
 	n := &notification{
-		id:        strconv.FormatUint(ev.ID, 10) + "-" + string(t),
+		id:        notificationID(ev, t),
 		eventType: t,
 		accountID: ev.AccountID,
 		timestamp: ev.Timestamp,
@@ -186,7 +202,7 @@ func (d *dispatcher) build(ctx context.Context, ev *activity.Event, t EventType)
 
 var notifiedMeta = []string{
 	"name", "fqdn", "ip", "ipv6", "os", "os_version", "hostname", "user_id",
-	"setup_key_name", "pending_approval", "routing_peer",
+	"setup_key_name", "pending_approval", "routing_peer", "last_seen",
 }
 
 func publicMeta(meta map[string]any) map[string]any {
