@@ -2020,6 +2020,7 @@ func deletePeers(ctx context.Context, am *DefaultAccountManager, transaction sto
 	dnsDomain := am.networkMapController.GetDNSDomain(settings)
 
 	for _, peer := range peers {
+		removedMeta := peerRemovedMeta(ctx, transaction, accountID, peer, dnsDomain)
 		if err := transaction.RemovePeerFromAllGroups(ctx, peer.ID); err != nil {
 			return nil, fmt.Errorf("failed to remove peer %s from groups", peer.ID)
 		}
@@ -2052,7 +2053,7 @@ func deletePeers(ctx context.Context, am *DefaultAccountManager, transaction sto
 		})
 		if !(peer.ProxyMeta.Embedded || peer.Meta.KernelVersion == "wasm") {
 			peerDeletedEvents = append(peerDeletedEvents, func() {
-				am.StoreEvent(ctx, userID, peer.ID, accountID, activity.PeerRemovedByUser, peer.EventMeta(dnsDomain))
+				am.StoreEvent(ctx, userID, peer.ID, accountID, activity.PeerRemovedByUser, removedMeta)
 			})
 		}
 	}

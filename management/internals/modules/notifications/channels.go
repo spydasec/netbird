@@ -1,0 +1,378 @@
+package notifications
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/mail"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/rs/xid"
+	"gorm.io/gorm"
+
+	nbcrypt "github.com/netbirdio/netbird/util/crypt"
+)
+
+type ChannelType string
+
+const (
+	ChannelEmail   ChannelType = "email"
+	ChannelWebhook ChannelType = "webhook"
+	ChannelSlack   ChannelType = "slack"
+)
+
+const (
+	channelsTable         = "notification_channels"
+	maxChannelsPerAccount = 10
+	maxEmails             = 20
+	maxHeaders            = 20
+	maxHeaderValueLen     = 4096
+	maxURLLen             = 2048
+	masked                = "****"
+)
+
+var slackHosts = []string{"hooks.slack.com", "hooks.slack-gov.com"}
+
+var reservedHeaders = []string{"host", "content-length", "content-type", "transfer-encoding", "connection"}
+
+type Target struct {
+	Emails  []string          `json:"emails,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+type Channel struct {
+	ID         string
+	AccountID  string
+	Type       ChannelType
+	Target     *Target
+	EventTypes []EventType
+	Enabled    bool
+}
+
+func (c *Channel) subscribes(t EventType) bool {
+	return c.Enabled && c.Target != nil && slices.Contains(c.EventTypes, t)
+}
+
+type channelRow struct {
+	ID         string `gorm:"primaryKey"`
+	AccountID  string `gorm:"index"`
+	Type       string
+	Target     string      // encrypted JSON
+	EventTypes []EventType `gorm:"serializer:json"`
+	Enabled    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+var errNotFound = errors.New("notification channel not found")
+
+type channelStore struct {
+	db  *gorm.DB
+	enc *nbcrypt.FieldEncrypt
+}
+
+func newChannelStore(db *gorm.DB, enc *nbcrypt.FieldEncrypt) (*channelStore, error) {
+	if err := db.Table(channelsTable).AutoMigrate(&channelRow{}); err != nil {
+		return nil, fmt.Errorf("migrate notification channels: %w", err)
+	}
+	return &channelStore{db: db, enc: enc}, nil
+}
+
+func (s *channelStore) table(ctx context.Context) *gorm.DB {
+	return s.db.WithContext(ctx).Table(channelsTable)
+}
+
+func (s *channelStore) list(ctx context.Context, accountID string) ([]*Channel, error) {
+	var rows []channelRow
+	if err := s.table(ctx).Where("account_id = ?", accountID).Order("created_at").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list notification channels: %w", err)
+	}
+	out := make([]*Channel, 0, len(rows))
+	for i := range rows {
+		c, err := s.fromRow(&rows[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (s *channelStore) get(ctx context.Context, accountID, id string) (*Channel, error) {
+	var row channelRow
+	err := s.table(ctx).Where("account_id = ? AND id = ?", accountID, id).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get notification channel: %w", err)
+	}
+	return s.fromRow(&row)
+}
+
+func (s *channelStore) create(ctx context.Context, c *Channel) error {
+	row, err := s.toRow(c)
+	if err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var n int64
+		if err := tx.Table(channelsTable).Where("account_id = ?", c.AccountID).Count(&n).Error; err != nil {
+			return fmt.Errorf("count notification channels: %w", err)
+		}
+		if n >= maxChannelsPerAccount {
+			return fmt.Errorf("%w: at most %d notification channels per account", errInvalid, maxChannelsPerAccount)
+		}
+		row.CreatedAt = time.Now().UTC()
+		row.UpdatedAt = row.CreatedAt
+		return tx.Table(channelsTable).Create(row).Error
+	})
+}
+
+func (s *channelStore) update(ctx context.Context, c *Channel) error {
+	row, err := s.toRow(c)
+	if err != nil {
+		return err
+	}
+	row.UpdatedAt = time.Now().UTC()
+	// A struct, not a map, so the event types go through their JSON serializer.
+	res := s.table(ctx).Where("account_id = ? AND id = ?", c.AccountID, c.ID).
+		Select("target", "event_types", "enabled", "updated_at").Updates(row)
+	if res.Error != nil {
+		return fmt.Errorf("update notification channel: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return errNotFound
+	}
+	return nil
+}
+
+func (s *channelStore) delete(ctx context.Context, accountID, id string) error {
+	res := s.table(ctx).Where("account_id = ? AND id = ?", accountID, id).Delete(&channelRow{})
+	if res.Error != nil {
+		return fmt.Errorf("delete notification channel: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return errNotFound
+	}
+	return nil
+}
+
+func (s *channelStore) toRow(c *Channel) (*channelRow, error) {
+	row := &channelRow{ID: c.ID, AccountID: c.AccountID, Type: string(c.Type), EventTypes: c.EventTypes, Enabled: c.Enabled}
+	if row.EventTypes == nil {
+		row.EventTypes = []EventType{}
+	}
+	if c.Target == nil {
+		return row, nil
+	}
+	raw, err := json.Marshal(c.Target)
+	if err != nil {
+		return nil, fmt.Errorf("encode channel target: %w", err)
+	}
+	if row.Target, err = s.enc.Encrypt(string(raw)); err != nil {
+		return nil, fmt.Errorf("encrypt channel target: %w", err)
+	}
+	return row, nil
+}
+
+func (s *channelStore) fromRow(row *channelRow) (*Channel, error) {
+	c := &Channel{ID: row.ID, AccountID: row.AccountID, Type: ChannelType(row.Type), EventTypes: row.EventTypes, Enabled: row.Enabled}
+	if row.Target == "" {
+		return c, nil
+	}
+	raw, err := s.enc.Decrypt(row.Target)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt channel target: %w", err)
+	}
+	c.Target = &Target{}
+	if err := json.Unmarshal([]byte(raw), c.Target); err != nil {
+		return nil, fmt.Errorf("decode channel target: %w", err)
+	}
+	return c, nil
+}
+
+func newChannelID() string {
+	return xid.New().String()
+}
+
+var errInvalid = errors.New("invalid notification channel")
+
+func invalidf(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", errInvalid, fmt.Sprintf(format, args...))
+}
+
+// validate checks a channel before it is stored. A disabled channel may lack a
+// target, as the dashboard creates channels before they are configured.
+func (c *Channel) validate(allowPrivate bool) error {
+	switch c.Type {
+	case ChannelEmail, ChannelWebhook, ChannelSlack:
+	default:
+		return invalidf("unknown channel type %q", c.Type)
+	}
+	for _, t := range c.EventTypes {
+		if !t.valid() {
+			return invalidf("unknown event type %q", t)
+		}
+	}
+	if c.Target == nil {
+		if c.Enabled {
+			return invalidf("an enabled channel needs a target")
+		}
+		return nil
+	}
+	switch c.Type {
+	case ChannelEmail:
+		return validateEmails(c.Target)
+	case ChannelSlack:
+		return validateSlack(c.Target)
+	default:
+		return validateWebhook(c.Target, allowPrivate)
+	}
+}
+
+func validateEmails(t *Target) error {
+	if t.URL != "" || len(t.Headers) > 0 {
+		return invalidf("an email channel takes only email addresses")
+	}
+	if len(t.Emails) == 0 || len(t.Emails) > maxEmails {
+		return invalidf("an email channel needs 1 to %d addresses", maxEmails)
+	}
+	for _, e := range t.Emails {
+		addr, err := mail.ParseAddress(e)
+		if err != nil || addr.Address != e || addr.Name != "" {
+			return invalidf("invalid email address %q", e)
+		}
+	}
+	return nil
+}
+
+func validateSlack(t *Target) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("a Slack channel takes only a webhook URL")
+	}
+	u, err := parseTargetURL(t.URL)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" || !slices.Contains(slackHosts, strings.ToLower(u.Hostname())) || u.Port() != "" {
+		return invalidf("a Slack channel must use a Slack incoming webhook URL (https://hooks.slack.com/...)")
+	}
+	return nil
+}
+
+func validateWebhook(t *Target, allowPrivate bool) error {
+	if len(t.Emails) > 0 {
+		return invalidf("a webhook channel takes a URL and headers")
+	}
+	u, err := parseTargetURL(t.URL)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" && !(allowPrivate && u.Scheme == "http") {
+		return invalidf("the webhook URL must use https")
+	}
+	if len(t.Headers) > maxHeaders {
+		return invalidf("at most %d webhook headers", maxHeaders)
+	}
+	for k, v := range t.Headers {
+		if !validHeaderName(k) {
+			return invalidf("invalid header name %q", k)
+		}
+		if slices.Contains(reservedHeaders, strings.ToLower(k)) {
+			return invalidf("header %q is set by the server", k)
+		}
+		if len(v) > maxHeaderValueLen || strings.ContainsAny(v, "\r\n\x00") {
+			return invalidf("invalid value for header %q", k)
+		}
+	}
+	return nil
+}
+
+func parseTargetURL(raw string) (*url.URL, error) {
+	if raw == "" || len(raw) > maxURLLen {
+		return nil, invalidf("a URL of at most %d characters is required", maxURLLen)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil {
+		return nil, invalidf("invalid URL")
+	}
+	return u, nil
+}
+
+// validHeaderName accepts RFC 9110 token characters.
+func validHeaderName(name string) bool {
+	if name == "" || len(name) > 256 {
+		return false
+	}
+	for _, r := range name {
+		if r > 127 || !(r == '-' || r == '_' || r == '.' || r == '!' || r == '#' || r == '$' || r == '%' || r == '&' ||
+			r == '\'' || r == '*' || r == '+' || r == '^' || r == '`' || r == '|' || r == '~' ||
+			(r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Channel) maskedTarget() *Target {
+	if c.Target == nil {
+		return nil
+	}
+	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: c.Target.URL}
+	if c.Type == ChannelSlack {
+		if u, err := url.Parse(c.Target.URL); err == nil {
+			out.URL = u.Scheme + "://" + u.Host + "/services/" + masked
+		}
+	}
+	if len(c.Target.Headers) > 0 {
+		out.Headers = make(map[string]string, len(c.Target.Headers))
+		for k, v := range c.Target.Headers {
+			out.Headers[k] = maskHeaderValue(v)
+		}
+	}
+	return out
+}
+
+func maskHeaderValue(v string) string {
+	for _, scheme := range []string{"Basic ", "Bearer "} {
+		if strings.HasPrefix(v, scheme) {
+			return scheme + masked
+		}
+	}
+	return masked
+}
+
+func (t *Target) mergeMasked(stored *Target) {
+	if stored == nil {
+		return
+	}
+	if strings.Contains(t.URL, masked) {
+		t.URL = stored.URL
+	}
+	for k, v := range t.Headers {
+		if !strings.Contains(v, masked) {
+			continue
+		}
+		if old, ok := stored.Headers[k]; ok {
+			t.Headers[k] = old
+		}
+	}
+}
+
+func (t *Target) hasMasked() bool {
+	if strings.Contains(t.URL, masked) {
+		return true
+	}
+	for _, v := range t.Headers {
+		if strings.Contains(v, masked) {
+			return true
+		}
+	}
+	return false
+}

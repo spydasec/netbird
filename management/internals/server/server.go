@@ -347,6 +347,9 @@ func (s *BaseServer) Stop() error {
 	if rec := s.SSHRecording(); rec != nil {
 		rec.Stop()
 	}
+	if n := s.Notifications(); n != nil {
+		n.Stop()
+	}
 	if s.GeoLocationManager() != nil {
 		_ = s.GeoLocationManager().Stop()
 	}

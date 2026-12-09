@@ -26,6 +26,7 @@ import (
 	"github.com/netbirdio/netbird/formatter/hook"
 	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
 	"github.com/netbirdio/netbird/management/internals/modules/birddrop"
+	"github.com/netbirdio/netbird/management/internals/modules/notifications"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
 	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
 	proxyactivity "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity"
@@ -189,7 +190,7 @@ func (s *BaseServer) EventStore() activity.Store {
 			log.Fatalf("failed to initialize event store: %v", err)
 		}
 
-		return eventStore
+		return notifications.NewHookedStore(eventStore)
 	})
 }
 
@@ -231,6 +232,14 @@ func (s *BaseServer) APIHandler() http.Handler {
 			if err := rec.RegisterHTTP(apiRouter); err != nil {
 				log.Fatalf("failed to register SSH recording endpoints: %v", err)
 			}
+		}
+		return apiRouter
+	})
+
+	_ = CreateNamed(s, "http_notifications", func() http.Handler {
+		apiRouter := s.ApiRouter()
+		if m := s.Notifications(); m != nil {
+			m.RegisterHTTP(apiRouter)
 		}
 		return apiRouter
 	})

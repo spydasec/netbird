@@ -356,6 +356,13 @@ const (
 	// SSHRecordingViewed indicates that a user opened an SSH session recording
 	SSHRecordingViewed Activity = 10223
 
+	// NotificationChannelCreated indicates that a user added a notification channel
+	NotificationChannelCreated Activity = 10230
+	// NotificationChannelUpdated indicates that a user changed a notification channel
+	NotificationChannelUpdated Activity = 10231
+	// NotificationChannelDeleted indicates that a user removed a notification channel
+	NotificationChannelDeleted Activity = 10232
+
 	// AccountPQMLKEMModeUpdated indicates that a user changed the minimum ML-KEM post-quantum mode of the account
 	AccountPQMLKEMModeUpdated Activity = 149
 
@@ -549,17 +556,20 @@ var activityMap = map[Activity]Code{
 	TrafficEventsCountersEnabled:  {"Traffic events counters enabled", "account.settings.extra.flow.counters.enable"},
 	TrafficEventsCountersDisabled: {"Traffic events counters disabled", "account.settings.extra.flow.counters.disable"},
 
-	BirdDropEnabled:           {"BirdDrop enabled", "account.setting.birddrop.enable"},
-	BirdDropDisabled:          {"BirdDrop disabled", "account.setting.birddrop.disable"},
-	BirdDropGroupsUpdated:     {"BirdDrop groups updated", "account.setting.birddrop.groups.update"},
-	SSHRecordingEnabled:       {"SSH session recording enabled", "account.setting.ssh_recording.enable"},
-	SSHRecordingDisabled:      {"SSH session recording disabled", "account.setting.ssh_recording.disable"},
-	SSHRecordingGroupsUpdated: {"SSH session recording groups updated", "account.setting.ssh_recording.groups.update"},
-	SSHRecordingViewed:        {"SSH session recording viewed", "ssh_recording.view"},
-	CloudCredentialRequested:  {"Cloud credentials requested", "cloud_credentials.request"},
-	CloudAccessAllowed:        {"Cloud access allowed", "cloud_credentials.allow"},
-	CloudAccessDenied:         {"Cloud access denied", "cloud_credentials.deny"},
-	CloudCredentialsIssued:    {"Cloud credentials issued", "cloud_credentials.issue"},
+	BirdDropEnabled:            {"BirdDrop enabled", "account.setting.birddrop.enable"},
+	BirdDropDisabled:           {"BirdDrop disabled", "account.setting.birddrop.disable"},
+	BirdDropGroupsUpdated:      {"BirdDrop groups updated", "account.setting.birddrop.groups.update"},
+	SSHRecordingEnabled:        {"SSH session recording enabled", "account.setting.ssh_recording.enable"},
+	SSHRecordingDisabled:       {"SSH session recording disabled", "account.setting.ssh_recording.disable"},
+	SSHRecordingGroupsUpdated:  {"SSH session recording groups updated", "account.setting.ssh_recording.groups.update"},
+	SSHRecordingViewed:         {"SSH session recording viewed", "ssh_recording.view"},
+	NotificationChannelCreated: {"Notification channel created", "notification.channel.create"},
+	NotificationChannelUpdated: {"Notification channel updated", "notification.channel.update"},
+	NotificationChannelDeleted: {"Notification channel deleted", "notification.channel.delete"},
+	CloudCredentialRequested:   {"Cloud credentials requested", "cloud_credentials.request"},
+	CloudAccessAllowed:         {"Cloud access allowed", "cloud_credentials.allow"},
+	CloudAccessDenied:          {"Cloud access denied", "cloud_credentials.deny"},
+	CloudCredentialsIssued:     {"Cloud credentials issued", "cloud_credentials.issue"},
 
 	AccountMetricsPushEnabled:                     {"Account metrics push enabled", "account.setting.metrics.push.enable"},
 	AccountMetricsPushDisabled:                    {"Account metrics push disabled", "account.setting.metrics.push.disable"},

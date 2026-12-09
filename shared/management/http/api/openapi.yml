@@ -5003,6 +5003,7 @@ components:
       enum:
         - email
         - webhook
+        - slack
       example: "email"
     NotificationEventType:
       type: string
@@ -5045,6 +5046,18 @@ components:
             X-Webhook-Secret: "secret"
       required:
         - url
+    SlackTarget:
+      type: object
+      description: Target configuration for Slack notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Slack incoming webhook URL. It is a secret; in GET responses its path is masked.
+          example: "https://hooks.slack.com/services/T000/B000/XXXX"
+      required:
+        - url
     NotificationChannelRequest:
       type: object
       description: Request body for creating or updating a notification channel.
@@ -5056,9 +5069,11 @@ components:
             Channel-specific target configuration. The shape depends on the `type` field:
             - `email`: requires an `EmailTarget` object
             - `webhook`: requires a `WebhookTarget` object
+            - `slack`: requires a `SlackTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
+            - $ref: '#/components/schemas/SlackTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.
@@ -5089,9 +5104,11 @@ components:
             Channel-specific target configuration. The shape depends on the `type` field:
             - `email`: an `EmailTarget` object
             - `webhook`: a `WebhookTarget` object
+            - `slack`: a `SlackTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
+            - $ref: '#/components/schemas/SlackTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.

@@ -830,6 +830,7 @@ func (e NetworkResourceType) Valid() bool {
 // Defines values for NotificationChannelType.
 const (
 	NotificationChannelTypeEmail   NotificationChannelType = "email"
+	NotificationChannelTypeSlack   NotificationChannelType = "slack"
 	NotificationChannelTypeWebhook NotificationChannelType = "webhook"
 )
 
@@ -837,6 +838,8 @@ const (
 func (e NotificationChannelType) Valid() bool {
 	switch e {
 	case NotificationChannelTypeEmail:
+		return true
+	case NotificationChannelTypeSlack:
 		return true
 	case NotificationChannelTypeWebhook:
 		return true
@@ -4366,6 +4369,7 @@ type NotificationChannelRequest struct {
 	// Target Channel-specific target configuration. The shape depends on the `type` field:
 	// - `email`: requires an `EmailTarget` object
 	// - `webhook`: requires a `WebhookTarget` object
+	// - `slack`: requires a `SlackTarget` object
 	Target *NotificationChannelRequest_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4375,6 +4379,7 @@ type NotificationChannelRequest struct {
 // NotificationChannelRequest_Target Channel-specific target configuration. The shape depends on the `type` field:
 // - `email`: requires an `EmailTarget` object
 // - `webhook`: requires a `WebhookTarget` object
+// - `slack`: requires a `SlackTarget` object
 type NotificationChannelRequest_Target struct {
 	union json.RawMessage
 }
@@ -4393,6 +4398,7 @@ type NotificationChannelResponse struct {
 	// Target Channel-specific target configuration. The shape depends on the `type` field:
 	// - `email`: an `EmailTarget` object
 	// - `webhook`: a `WebhookTarget` object
+	// - `slack`: a `SlackTarget` object
 	Target *NotificationChannelResponse_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4402,6 +4408,7 @@ type NotificationChannelResponse struct {
 // NotificationChannelResponse_Target Channel-specific target configuration. The shape depends on the `type` field:
 // - `email`: an `EmailTarget` object
 // - `webhook`: a `WebhookTarget` object
+// - `slack`: a `SlackTarget` object
 type NotificationChannelResponse_Target struct {
 	union json.RawMessage
 }
@@ -5891,6 +5898,12 @@ type SetupResponse struct {
 	UserId string `json:"user_id"`
 }
 
+// SlackTarget Target configuration for Slack notification channels.
+type SlackTarget struct {
+	// Url The Slack incoming webhook URL. It is a secret; in GET responses its path is masked.
+	Url string `json:"url"`
+}
+
 // Subscription defines model for Subscription.
 type Subscription struct {
 	// Active Indicates whether the subscription is active or not.
@@ -7020,6 +7033,32 @@ func (t *NotificationChannelRequest_Target) MergeWebhookTarget(v WebhookTarget) 
 	return err
 }
 
+// AsSlackTarget returns the union data inside the NotificationChannelRequest_Target as a SlackTarget
+func (t NotificationChannelRequest_Target) AsSlackTarget() (SlackTarget, error) {
+	var body SlackTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSlackTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided SlackTarget
+func (t *NotificationChannelRequest_Target) FromSlackTarget(v SlackTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSlackTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided SlackTarget
+func (t *NotificationChannelRequest_Target) MergeSlackTarget(v SlackTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t NotificationChannelRequest_Target) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -7072,6 +7111,32 @@ func (t *NotificationChannelResponse_Target) FromWebhookTarget(v WebhookTarget) 
 
 // MergeWebhookTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided WebhookTarget
 func (t *NotificationChannelResponse_Target) MergeWebhookTarget(v WebhookTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsSlackTarget returns the union data inside the NotificationChannelResponse_Target as a SlackTarget
+func (t NotificationChannelResponse_Target) AsSlackTarget() (SlackTarget, error) {
+	var body SlackTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSlackTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided SlackTarget
+func (t *NotificationChannelResponse_Target) FromSlackTarget(v SlackTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSlackTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided SlackTarget
+func (t *NotificationChannelResponse_Target) MergeSlackTarget(v SlackTarget) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
