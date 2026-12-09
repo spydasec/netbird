@@ -12,7 +12,7 @@ import (
 func (s *BaseServer) Notifications() *notifications.Module {
 	return Create(s, func() *notifications.Module {
 		m, err := notifications.New(
-			notifications.Config{StoreEncryptionKey: s.Config.DataStoreEncryptionKey},
+			notifications.Config{StoreEncryptionKey: s.Config.DataStoreEncryptionKey, SMTP: s.Config.Notifications.SMTP},
 			s.Store(), s.EventStore(), s.PermissionsManager(),
 		)
 		if errors.Is(err, notifications.ErrNoEncryptionKey) {

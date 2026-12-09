@@ -173,7 +173,7 @@ func (h *handler) save(ctx context.Context, c, stored *Channel) error {
 			return invalidf("a masked value was sent for a secret that is not stored; enter it again")
 		}
 	}
-	if err := c.validate(h.m.allowPrivate); err != nil {
+	if err := c.validate(validateOptions{allowPrivate: h.m.allowPrivate, emailAvailable: h.m.mailer != nil}); err != nil {
 		return err
 	}
 	if stored == nil {

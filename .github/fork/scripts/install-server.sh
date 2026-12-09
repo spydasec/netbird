@@ -142,6 +142,25 @@ read_value() {
   die "$env_name is required in non-interactive mode."
 }
 
+# read_secret ENV_NAME PROMPT: like read_value, without echoing what is typed
+read_secret() {
+  local env_name="$1" prompt="$2" value="${!1:-}"
+  if [[ -n "$value" ]]; then
+    printf '%s' "$value"
+    return
+  fi
+  tty_available || die "$env_name is required in non-interactive mode."
+  printf "%s: " "$prompt" >/dev/tty
+  read -rs value </dev/tty
+  printf '\n' >/dev/tty
+  printf '%s' "$value"
+}
+
+# yaml_quote VALUE: a single-quoted YAML scalar, safe for any characters
+yaml_quote() {
+  printf "'%s'" "${1//\'/\'\'}"
+}
+
 # read_yes_no ENV_NAME PROMPT DEFAULT(true|false) -> prints true or false
 read_yes_no() {
   local env_name="$1" prompt="$2" default="$3" value hint="y/N"
@@ -203,6 +222,74 @@ configure_proxy_domain() {
     die "The reverse proxy needs a wildcard DNS record: *.${PROXY_DOMAIN} must point to this server."
 }
 
+# configure_email sets the SMTP_* values for notification emails; SMTP_HOST
+# stays empty when email is not wanted.
+configure_email() {
+  SMTP_HOST=""
+  ENABLE_EMAIL="$(read_yes_no NETBIRD_ENABLE_EMAIL "Send notification emails through an SMTP server?" false)"
+  if [[ "$ENABLE_EMAIL" != "true" ]]; then
+    [[ -z "${NETBIRD_SMTP_HOST:-}" ]] || die "NETBIRD_SMTP_HOST requires NETBIRD_ENABLE_EMAIL=true."
+    return
+  fi
+
+  SMTP_HOST="$(read_value NETBIRD_SMTP_HOST "SMTP server (for example smtp.example.com)")"
+  [[ "$SMTP_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "NETBIRD_SMTP_HOST must be a hostname or IP address, got: $SMTP_HOST"
+
+  SMTP_SECURITY="$(read_value NETBIRD_SMTP_SECURITY "SMTP security: starttls, tls or none" starttls)"
+  SMTP_SECURITY="${SMTP_SECURITY,,}"
+  local default_port=587
+  case "$SMTP_SECURITY" in
+    starttls | none) ;;
+    tls) default_port=465 ;;
+    *) die "NETBIRD_SMTP_SECURITY must be starttls, tls or none, got: $SMTP_SECURITY" ;;
+  esac
+
+  SMTP_PORT="$(read_value NETBIRD_SMTP_PORT "SMTP port" "$default_port")"
+  [[ "$SMTP_PORT" =~ ^[0-9]+$ ]] && ((SMTP_PORT > 0 && SMTP_PORT < 65536)) ||
+    die "NETBIRD_SMTP_PORT must be a port number, got: $SMTP_PORT"
+
+  SMTP_USERNAME="$(read_value NETBIRD_SMTP_USERNAME "SMTP username (leave empty for none)" "" optional)"
+  SMTP_PASSWORD=""
+  if [[ -n "$SMTP_USERNAME" ]]; then
+    [[ "$SMTP_SECURITY" != "none" ]] || die "SMTP credentials need TLS: use starttls or tls."
+    SMTP_PASSWORD="$(read_secret NETBIRD_SMTP_PASSWORD "SMTP password")"
+  fi
+
+  SMTP_FROM="$(read_value NETBIRD_SMTP_FROM "Sender address" "NetBird <netbird@${DOMAIN}>")"
+  [[ "$SMTP_FROM" == *@* ]] || die "NETBIRD_SMTP_FROM must be an email address, got: $SMTP_FROM"
+}
+
+# render_notifications_yaml prints the notifications block of config.yaml.
+render_notifications_yaml() {
+  if [[ -z "$SMTP_HOST" ]]; then
+    cat <<EOF
+
+  # Notification emails (Settings > Notifications) need an SMTP server:
+  # notifications:
+  #   smtp:
+  #     host: "smtp.example.com"
+  #     port: 587
+  #     username: "netbird"
+  #     password: "..."              # or NB_SMTP_PASSWORD in server.env
+  #     from: "NetBird <netbird@example.com>"
+  #     security: "starttls"         # starttls, tls (port 465) or none
+EOF
+    return
+  fi
+  cat <<EOF
+
+  # SMTP server for notification emails (Settings > Notifications).
+  notifications:
+    smtp:
+      host: $(yaml_quote "$SMTP_HOST")
+      port: ${SMTP_PORT}
+      username: $(yaml_quote "$SMTP_USERNAME")
+      password: $(yaml_quote "$SMTP_PASSWORD")
+      from: $(yaml_quote "$SMTP_FROM")
+      security: $(yaml_quote "$SMTP_SECURITY")
+EOF
+}
+
 # normalize_countries "us, ca" -> "US CA"; dies on anything but 2-letter codes
 normalize_countries() {
   local raw="${1^^}" code out=()
@@ -261,6 +348,8 @@ configure() {
     n | no | false | 0) ENABLE_CLOUD_FEDERATION=false ;;
     *) die "NETBIRD_ENABLE_CLOUD_FEDERATION must be true or false, got: ${NETBIRD_ENABLE_CLOUD_FEDERATION}" ;;
   esac
+
+  configure_email
 
   ENABLE_MCP="$(read_yes_no NETBIRD_ENABLE_MCP \
     "Enable the MCP endpoint for AI assistants at https://${DOMAIN}/api/mcp?" false)"
@@ -411,6 +500,7 @@ server:
   cloudFederation:
     enabled: ${ENABLE_CLOUD_FEDERATION}
     issuer: "https://${DOMAIN}/federation"
+$(render_notifications_yaml)
 
   # Keep the encryption key safe: without it the stored data cannot be read.
 ${store}
@@ -1062,6 +1152,13 @@ EOF
 
 Agent Network: ${mode}. Change it in dashboard.env, then:
 $DOCKER_COMPOSE up -d dashboard
+EOF
+  fi
+  if [[ -n "$SMTP_HOST" ]]; then
+    cat <<EOF
+
+Notification emails: sent through ${SMTP_HOST}:${SMTP_PORT} (${SMTP_SECURITY}). Choose
+recipients under Settings > Notifications. SMTP settings are in config.yaml.
 EOF
   fi
   if [[ "$ENABLE_CLOUD_FEDERATION" == "true" ]]; then

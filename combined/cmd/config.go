@@ -91,6 +91,7 @@ type ServerConfig struct {
 
 	CloudFederation CloudFederationConfig `yaml:"cloudFederation"`
 	PeerAuth        PeerAuthConfig        `yaml:"peerAuth"`
+	Notifications   NotificationsConfig   `yaml:"notifications"`
 }
 
 // PeerAuthConfig controls the Signal and Relay tokens bound to the peer keys.
@@ -506,6 +507,10 @@ func applyServerSecretEnv(cfg *CombinedConfig) {
 		cfg.Server.Store.EncryptionKey = key
 		log.Infof("server.store.encryptionKey taken from %s", envStoreEncryptionKey)
 	}
+	if password := os.Getenv(envSMTPPassword); password != "" {
+		cfg.Server.Notifications.SMTP.Password = password
+		log.Infof("server.notifications.smtp.password taken from %s", envSMTPPassword)
+	}
 }
 
 // Validate validates the configuration
@@ -796,6 +801,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		TrafficEvents: nbconfig.TrafficEventsConfig{
 			URL: c.Server.ExposedAddress,
 		},
+		Notifications: c.Server.Notifications.toManagement(),
 	}, nil
 }
 

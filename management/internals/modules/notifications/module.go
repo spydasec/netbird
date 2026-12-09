@@ -18,6 +18,7 @@ import (
 	"golang.org/x/time/rate"
 	"gorm.io/gorm"
 
+	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/store"
@@ -33,6 +34,7 @@ var ErrNoEncryptionKey = errors.New("notifications need the data store encryptio
 
 type Config struct {
 	StoreEncryptionKey string
+	SMTP               nbconfig.SMTPConfig
 }
 
 type Module struct {
@@ -40,6 +42,7 @@ type Module struct {
 	dispatch     *dispatcher
 	handler      *handler
 	http         *http.Client
+	mailer       *mailer
 	allowPrivate bool
 
 	stopOnce sync.Once
@@ -62,8 +65,18 @@ func New(cfg Config, st store.Store, eventStore activity.Store, perms permission
 		return nil, err
 	}
 
+	mailer, err := newMailer(cfg.SMTP)
+	if err != nil {
+		return nil, fmt.Errorf("notification email: %w", err)
+	}
+	if mailer == nil {
+		log.Info("notifications: no SMTP server configured; email channels cannot be enabled")
+	} else {
+		log.Infof("notifications: email is sent through %s (%s)", mailer.addr, mailer.security)
+	}
+
 	allowPrivate := allowPrivateFromEnv()
-	m := &Module{channels: channels, allowPrivate: allowPrivate, http: newHTTPClient(allowPrivate)}
+	m := &Module{channels: channels, allowPrivate: allowPrivate, http: newHTTPClient(allowPrivate), mailer: mailer}
 	m.dispatch = &dispatcher{
 		channels: channels,
 		store:    st,
@@ -115,7 +128,11 @@ func (m *Module) RegisterHTTP(router *mux.Router) {
 }
 
 func (m *Module) deliver(ctx context.Context, d *delivery) error {
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	timeout := sendTimeout
+	if d.channel.Type == ChannelEmail {
+		timeout = smtpTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	t := d.channel.Target
 	switch d.channel.Type {
@@ -123,8 +140,12 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 		return postJSON(ctx, m.http, t.URL, t.Headers, d.n.webhookBody())
 	case ChannelSlack:
 		return postJSON(ctx, m.http, t.URL, nil, d.n.slackBody())
+	case ChannelEmail:
+		if m.mailer == nil {
+			return permanentError{errors.New("no SMTP server is configured")}
+		}
+		return m.mailer.send(ctx, t.Emails, d.n)
 	default:
-		log.Debugf("notifications: %s channels cannot deliver yet", d.channel.Type)
-		return nil
+		return permanentError{fmt.Errorf("unknown channel type %q", d.channel.Type)}
 	}
 }

@@ -72,6 +72,9 @@ type Config struct {
 	// TrafficEvents configures where peers send traffic events.
 	TrafficEvents TrafficEventsConfig
 
+	// Notifications configures how account notifications are sent.
+	Notifications NotificationsConfig
+
 	HighestSupportedSyncMessageVersion *int
 
 	PerAccountHighestSupportedSyncMessageVersion map[string]int

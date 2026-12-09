@@ -209,7 +209,7 @@ func invalidf(format string, args ...any) error {
 
 // validate checks a channel before it is stored. A disabled channel may lack a
 // target, as the dashboard creates channels before they are configured.
-func (c *Channel) validate(allowPrivate bool) error {
+func (c *Channel) validate(opts validateOptions) error {
 	switch c.Type {
 	case ChannelEmail, ChannelWebhook, ChannelSlack:
 	default:
@@ -228,12 +228,20 @@ func (c *Channel) validate(allowPrivate bool) error {
 	}
 	switch c.Type {
 	case ChannelEmail:
+		if c.Enabled && !opts.emailAvailable {
+			return invalidf("email is not set up on this server: configure an SMTP server first")
+		}
 		return validateEmails(c.Target)
 	case ChannelSlack:
 		return validateSlack(c.Target)
 	default:
-		return validateWebhook(c.Target, allowPrivate)
+		return validateWebhook(c.Target, opts.allowPrivate)
 	}
+}
+
+type validateOptions struct {
+	allowPrivate   bool
+	emailAvailable bool
 }
 
 func validateEmails(t *Target) error {
