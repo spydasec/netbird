@@ -96,8 +96,10 @@ def install_client_sh(owner: str) -> str:
             '\t\t\tOS_TYPE="darwin"\n'
             '            SKIP_UI_APP=true # fork releases have no signed macOS app\n',
         ),
+        # Anchored on the line above: functions further down have their own set -e.
         (
-            "set -e\n",
+            "physk/netbird-installer\nset -e\n",
+            "physk/netbird-installer\n"
             f"# Installs the NetBird client from the {owner}/netbird releases:\n"
             "#\n"
             f"#   curl -fsSL https://github.com/{owner}/netbird/releases/latest/download/install-client.sh | sh\n"
