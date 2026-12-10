@@ -118,7 +118,7 @@ func (p *Provider) exchange(ctx context.Context, req cloudidentity.ExchangeIdent
 
 	accessToken, expiresAt, err := p.client.ExchangeToken(ctx, req.Role.ProviderAccountID, req.Role.PrincipalRef, assertion, defaultScope)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("Microsoft identity platform rejected the assertion: %w", err)
+		return "", time.Time{}, fmt.Errorf("microsoft identity platform rejected the assertion: %w", err)
 	}
 	return accessToken, expiresAt, nil
 }
@@ -154,7 +154,7 @@ func (c *httpClient) ExchangeToken(ctx context.Context, tenantID, clientID, asse
 		return "", time.Time{}, fmt.Errorf("read token response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", time.Time{}, fmt.Errorf("Microsoft identity platform returned status %d: %s", resp.StatusCode, string(body))
+		return "", time.Time{}, fmt.Errorf("microsoft identity platform returned status %d: %s", resp.StatusCode, string(body))
 	}
 
 	var out tokenResponse
@@ -162,7 +162,7 @@ func (c *httpClient) ExchangeToken(ctx context.Context, tenantID, clientID, asse
 		return "", time.Time{}, fmt.Errorf("parse token response: %w", err)
 	}
 	if out.AccessToken == "" {
-		return "", time.Time{}, fmt.Errorf("Microsoft identity platform returned no access token")
+		return "", time.Time{}, fmt.Errorf("microsoft identity platform returned no access token")
 	}
 	return out.AccessToken, time.Now().UTC().Add(time.Duration(out.ExpiresIn) * time.Second), nil
 }

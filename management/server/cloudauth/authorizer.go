@@ -16,6 +16,7 @@ import (
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/netbirdio/netbird/shared/management/status"
 )
 
 const AccessTypeCloudIdentity AccessType = "cloud_identity"
@@ -150,13 +151,16 @@ func AuthorizeCloudAccess(ctx context.Context, tx store.Store, accountID, peerID
 // must still call AuthorizeCloudAccess.
 func ListAuthorizedCloudRoles(ctx context.Context, tx store.Store, accountID, peerID string) ([]*cloudaccesstypes.CloudRole, error) {
 	peer, err := tx.GetPeerByID(ctx, store.LockingStrengthNone, accountID, peerID)
+	if isNotFound(err) {
+		return []*cloudaccesstypes.CloudRole{}, nil
+	}
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("get peer: %w", err)
 	}
 
 	peerGroupIDs, err := tx.GetPeerGroupIDs(ctx, store.LockingStrengthNone, accountID, peerID)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("get peer groups: %w", err)
 	}
 	peerGroups := make(map[string]struct{}, len(peerGroupIDs))
 	for _, id := range peerGroupIDs {
@@ -254,4 +258,12 @@ func passesSourcePostureChecks(ctx context.Context, tx store.Store, accountID st
 		}
 	}
 	return true, nil
+}
+
+func isNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	e, ok := status.FromError(err)
+	return ok && e.Type() == status.NotFound
 }

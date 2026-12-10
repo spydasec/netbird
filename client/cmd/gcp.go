@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
 	"github.com/netbirdio/netbird/client/proto"
@@ -25,6 +26,7 @@ var (
 // gcpCredentialsCommandPattern matches a credential_source executable command
 var gcpCredentialsCommandPattern = regexp.MustCompile(`(^|[/\\])netbird(\.exe)?'? gcp credentials (\S+)$`)
 
+//nolint:gosec // endpoint URLs and OAuth/OIDC identifiers, not credentials
 const (
 	gcpWorkloadIdentityPoolID               = "netbird-pool"
 	gcpWorkloadIdentityProviderID           = "netbird-oidc"
@@ -335,31 +337,30 @@ func gcpADCFilePath() (string, error) {
 	return filepath.Join(home, ".config", "gcloud", "application_default_credentials.json"), nil
 }
 
-// readGCPCredentialConfig reads and parses the ADC file at path
-func readGCPCredentialConfig(path string) (*gcpCredentialConfig, error) {
+// readGCPCredentialConfig reads and parses the ADC file at path. It reports
+// false for a missing or unparseable file.
+func readGCPCredentialConfig(path string) (*gcpCredentialConfig, bool, error) {
 	existing, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, false, fmt.Errorf("read %s: %w", path, err)
 	}
 	existing = trimConfigBOM(existing)
 
 	var config gcpCredentialConfig
 	if err := json.Unmarshal(existing, &config); err != nil {
-		return nil, nil
+		log.Debugf("ignoring unparseable ADC file %s: %v", path, err)
+		return nil, false, nil
 	}
-	return &config, nil
+	return &config, true, nil
 }
 
 func gcpCredentialConfigIsForeign(path string) (bool, error) {
-	config, err := readGCPCredentialConfig(path)
-	if err != nil {
+	config, found, err := readGCPCredentialConfig(path)
+	if err != nil || !found {
 		return false, err
-	}
-	if config == nil {
-		return false, nil
 	}
 	if config.Type != "external_account" {
 		return true, nil
@@ -369,11 +370,11 @@ func gcpCredentialConfigIsForeign(path string) (bool, error) {
 
 // gcpConfiguredIntegrationID returns the role ID in the ADC file
 func gcpConfiguredIntegrationID(path string) (string, error) {
-	config, err := readGCPCredentialConfig(path)
+	config, found, err := readGCPCredentialConfig(path)
 	if err != nil {
 		return "", err
 	}
-	if config == nil || config.Type != "external_account" {
+	if !found || config.Type != "external_account" {
 		return "", nil
 	}
 	match := gcpCredentialsCommandPattern.FindStringSubmatch(config.CredentialSource.Executable.Command)

@@ -109,6 +109,26 @@ var notExposed = []struct {
 		},
 	},
 	{
+		reason: "Cloud Access grants peers AWS, GCP and Azure credentials; it stays a deliberate change in the dashboard.",
+		operations: []string{
+			"GET /api/cloud-access",
+			"POST /api/cloud-access",
+			"GET /api/cloud-access/{cloudAccessId}",
+			"PUT /api/cloud-access/{cloudAccessId}",
+			"DELETE /api/cloud-access/{cloudAccessId}",
+			"GET /api/cloud-access/{cloudAccessId}/roles",
+			"POST /api/cloud-access/{cloudAccessId}/roles",
+			"GET /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}",
+			"PUT /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}",
+			"DELETE /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}",
+			"POST /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}/validate",
+			"GET /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}/aws-deploy-script",
+			"GET /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}/azure-deploy-script",
+			"GET /api/cloud-access/{cloudAccessId}/roles/{cloudRoleId}/gcp-deploy-script",
+			"GET /api/cloud-roles",
+		},
+	},
+	{
 		reason: "SSH session recording settings decide which peers' terminal output is stored; they stay a deliberate change in the dashboard.",
 		operations: []string{
 			"GET /api/ssh-recording/settings",

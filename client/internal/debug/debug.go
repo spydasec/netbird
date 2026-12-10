@@ -1043,6 +1043,9 @@ func (g *BundleGenerator) addCommonConfigFields(configContent *strings.Builder) 
 	configContent.WriteString(fmt.Sprintf("DisableFirewall: %v\n", g.internalConfig.DisableFirewall))
 	configContent.WriteString(fmt.Sprintf("BlockLANAccess: %v\n", g.internalConfig.BlockLANAccess))
 	configContent.WriteString(fmt.Sprintf("BlockInbound: %v\n", g.internalConfig.BlockInbound))
+	if g.internalConfig.AllowBirdDrop != nil {
+		configContent.WriteString(fmt.Sprintf("AllowBirdDrop: %v\n", *g.internalConfig.AllowBirdDrop))
+	}
 	configContent.WriteString(fmt.Sprintf("DisableIPv6: %v\n", g.internalConfig.DisableIPv6))
 	configContent.WriteString(fmt.Sprintf("ForceRelay: %v\n", g.internalConfig.ForceRelay))
 	configContent.WriteString(fmt.Sprintf("ForceRelayInEffect: %v\n", g.internalConfig.ForceRelayInEffect()))

@@ -830,6 +830,7 @@ func (s *Server) RequestCloudCredentials(ctx context.Context, req *proto.Encrypt
 		return nil, err
 	}
 
+	//nolint:staticcheck
 	ctx = context.WithValue(ctx, nbContext.PeerIDKey, peerKey.String())
 
 	if !s.cloudCredentialsLimiter.allow(peerKey.String()) {
@@ -879,6 +880,7 @@ func (s *Server) ListCloudIntegrations(ctx context.Context, req *proto.Encrypted
 		return nil, err
 	}
 
+	//nolint:staticcheck
 	ctx = context.WithValue(ctx, nbContext.PeerIDKey, peerKey.String())
 
 	resp := &proto.ListCloudIntegrationsResponse{}

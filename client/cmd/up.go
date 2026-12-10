@@ -630,7 +630,6 @@ func setupConfig(customDNSAddressConverted []byte, cmd *cobra.Command, configFil
 
 	applySSHFlagsToConfig(cmd, &ic)
 
-
 	if cmd.Flag(disableRecorderBannerFlag).Changed {
 		ic.DisableRecorderBanner = &disableRecorderBanner
 	}

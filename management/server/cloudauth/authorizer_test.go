@@ -379,6 +379,19 @@ func TestListAuthorizedCloudRoles_EmptyWhenPeerNotFound(t *testing.T) {
 	assert.Empty(t, authorized)
 }
 
+func TestListAuthorizedCloudRoles_StoreFailureIsAnError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockStore := store.NewMockStore(ctrl)
+
+	mockStore.EXPECT().GetPeerByID(gomock.Any(), gomock.Any(), testAccountID, testPeerID).
+		Return(nil, status.Errorf(status.Internal, "database is locked"))
+
+	authorized, err := ListAuthorizedCloudRoles(context.Background(), mockStore, testAccountID, testPeerID)
+	assert.Error(t, err, "a store failure must surface instead of reading as no roles")
+	assert.Nil(t, authorized)
+}
+
 func peerSourceRule(peerID string) *types.PolicyRule {
 	rule := allowRule()
 	rule.Sources = nil

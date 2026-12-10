@@ -11,6 +11,7 @@ import (
 	"github.com/netbirdio/netbird/shared/management/status"
 )
 
+//nolint:gosec // endpoint URLs and OAuth/OIDC identifiers, not credentials
 const (
 	gcpWorkloadIdentityPoolID     = "netbird-pool"
 	gcpWorkloadIdentityProviderID = "netbird-oidc"

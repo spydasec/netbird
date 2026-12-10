@@ -15,6 +15,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/cloudidentity"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/netbirdio/netbird/shared/management/status"
 )
 
 const testPeerPubKey = "peer-pubkey-1"
@@ -185,12 +186,29 @@ func TestCredentialBroker_UnrecognizedPeerDeniedBeforeAnyLookup(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockStore.EXPECT().GetPeerByPeerPubKey(gomock.Any(), gomock.Any(), "unknown-pubkey").
-		Return(nil, errors.New("not found"))
+		Return(nil, status.NewPeerNotFoundError("unknown-pubkey"))
 
 	broker := NewCredentialBroker(mockStore, mockAccount, nil)
 	outcome, err := broker.RequestCredentials(context.Background(), "unknown-pubkey", "any-integration", "")
 	require.NoError(t, err)
 	assert.False(t, outcome.Allowed)
+}
+
+func TestCredentialBroker_StoreFailureIsAnErrorNotAGrant(t *testing.T) {
+	ctrl, mockStore, mockAccount := setupBrokerMocks(t)
+	defer ctrl.Finish()
+
+	mockStore.EXPECT().GetPeerByPeerPubKey(gomock.Any(), gomock.Any(), "some-pubkey").
+		Return(nil, errors.New("database is locked")).Times(2)
+
+	broker := NewCredentialBroker(mockStore, mockAccount, nil)
+	outcome, err := broker.RequestCredentials(context.Background(), "some-pubkey", "any-integration", "")
+	assert.Error(t, err, "a store failure must surface instead of reading as an unknown peer")
+	assert.Nil(t, outcome, "a store failure must not return an outcome")
+
+	roles, err := broker.ListAuthorized(context.Background(), "some-pubkey")
+	assert.Error(t, err, "a store failure must surface instead of reading as no roles")
+	assert.Nil(t, roles)
 }
 
 func TestCredentialBroker_ProviderFailureIsReportedAsGenericDenial(t *testing.T) {

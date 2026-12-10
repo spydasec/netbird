@@ -107,7 +107,7 @@ func sessionName(principalID string) string {
 		name = name[:64]
 	}
 	if len(name) < 2 {
-		name = name + time.Now().UTC().Format("0102150405")
+		name += time.Now().UTC().Format("0102150405")
 	}
 	return name
 }

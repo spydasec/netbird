@@ -37,8 +37,11 @@ func NewCredentialBroker(store store.Store, accountManager account.Manager, prov
 
 func (b *broker) RequestCredentials(ctx context.Context, peerPubKey, roleID, expectedProvider string) (*CredentialOutcome, error) {
 	peer, err := b.store.GetPeerByPeerPubKey(ctx, store.LockingStrengthNone, peerPubKey)
-	if err != nil {
+	if isNotFound(err) {
 		return &CredentialOutcome{Allowed: false, DenyReason: "peer not recognized"}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get peer: %w", err)
 	}
 
 	b.accountManager.StoreEvent(ctx, peer.UserID, roleID, peer.AccountID, activity.CloudCredentialRequested, b.bestEffortRoleMeta(ctx, peer.AccountID, roleID))
@@ -125,8 +128,11 @@ func (b *broker) bestEffortRoleMeta(ctx context.Context, accountID, roleID strin
 
 func (b *broker) ListAuthorized(ctx context.Context, peerPubKey string) ([]*cloudaccesstypes.CloudRole, error) {
 	peer, err := b.store.GetPeerByPeerPubKey(ctx, store.LockingStrengthNone, peerPubKey)
+	if isNotFound(err) {
+		return []*cloudaccesstypes.CloudRole{}, nil
+	}
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("get peer: %w", err)
 	}
 	return ListAuthorizedCloudRoles(ctx, b.store, peer.AccountID, peer.ID)
 }

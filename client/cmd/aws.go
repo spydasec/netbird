@@ -286,7 +286,7 @@ func configuredAWSProfileNames(path string) (map[string][]string, error) {
 	existing, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return map[string][]string{}, nil
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}

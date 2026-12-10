@@ -10,6 +10,7 @@ import (
 	"github.com/netbirdio/netbird/shared/management/status"
 )
 
+//nolint:gosec // endpoint URLs and OAuth/OIDC identifiers, not credentials
 const (
 	// azureFederatedCredentialAudience is fixed for Azure federated identity
 	azureFederatedCredentialAudience = "api://AzureADTokenExchange"

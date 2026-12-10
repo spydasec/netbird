@@ -15,6 +15,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/cloudidentity"
 )
 
+//nolint:gosec // endpoint URLs and OAuth type identifiers, not credentials
 const (
 	WorkloadIdentityPoolID                     = "netbird-pool"
 	WorkloadIdentityProviderID                 = "netbird-oidc"

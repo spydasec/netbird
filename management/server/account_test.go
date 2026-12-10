@@ -3977,11 +3977,6 @@ func newSettingsMockManager(t testing.TB) *settings.MockManager {
 	return settingsMockManager
 }
 
-func buildTestManager(t testing.TB, store store.Store, nmdataStore *networkmapdb.NetworkMapDBStoreImpl) (*DefaultAccountManager, *update_channel.PeersUpdateManager, error) {
-	t.Helper()
-	return buildTestManagerWithValidator(t, store, nmdataStore, MockIntegratedValidator{})
-}
-
 func buildTestManagerWithValidator(t testing.TB, store store.Store, nmdataStore *networkmapdb.NetworkMapDBStoreImpl, validator integrated_validator.IntegratedValidator) (*DefaultAccountManager, *update_channel.PeersUpdateManager, error) {
 	t.Helper()
 
