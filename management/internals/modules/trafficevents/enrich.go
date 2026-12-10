@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -16,10 +17,12 @@ import (
 	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/netbirdio/netbird/management/server/types"
 )
 
 const (
 	snapshotTTL     = 30 * time.Second
+	snapshotMinAge  = 3 * time.Second
 	staleSnapshotGC = 10 * snapshotTTL
 	maxEventSize    = 2048
 	maxIDLength     = 64
@@ -43,6 +46,7 @@ type accountSnapshot struct {
 	policyNames  map[string]string
 	resources    map[string]*resourceTypes.NetworkResource
 	routeNames   map[string]string
+	overlay      []netip.Prefix
 }
 
 type enricher struct {
@@ -80,6 +84,65 @@ func (e *enricher) snapshot(ctx context.Context, accountID string) (*accountSnap
 	return snap, nil
 }
 
+func (e *enricher) refresh(ctx context.Context, accountID string, stale *accountSnapshot) (*accountSnapshot, error) {
+	e.mu.Lock()
+	current := e.snapshots[accountID]
+	e.mu.Unlock()
+	if current != nil && current != stale {
+		return current, nil
+	}
+	if time.Since(stale.loadedAt) < snapshotMinAge {
+		return stale, nil
+	}
+	snap, err := e.load(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	e.snapshots[accountID] = snap
+	e.mu.Unlock()
+	return snap, nil
+}
+
+func (s *accountSnapshot) missesPeer(reporterID string, rec *eventRecord) bool {
+	if _, ok := s.peersByID[reporterID]; !ok {
+		return true
+	}
+	if rec == nil {
+		return false
+	}
+	return s.unknownOverlay(rec.Source) || s.unknownOverlay(rec.Destination)
+}
+
+func (s *accountSnapshot) unknownOverlay(ep endpoint) bool {
+	if ep.Type != "UNKNOWN" {
+		return false
+	}
+	ap, err := netip.ParseAddrPort(ep.Address)
+	if err != nil {
+		return false
+	}
+	for _, p := range s.overlay {
+		if p.Contains(ap.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
+func overlayPrefixes(n *types.Network) []netip.Prefix {
+	var out []netip.Prefix
+	for _, ipNet := range []net.IPNet{n.Net, n.NetV6} {
+		ones, _ := ipNet.Mask.Size()
+		addr, ok := netip.AddrFromSlice(ipNet.IP)
+		if !ok || ipNet.Mask == nil {
+			continue
+		}
+		out = append(out, netip.PrefixFrom(addr.Unmap(), ones).Masked())
+	}
+	return out
+}
+
 func (e *enricher) load(ctx context.Context, accountID string) (*accountSnapshot, error) {
 	peers, err := e.store.GetAccountPeers(ctx, store.LockingStrengthNone, accountID, "", "", "")
 	if err != nil {
@@ -105,6 +168,10 @@ func (e *enricher) load(ctx context.Context, accountID string) (*accountSnapshot
 	if err != nil {
 		return nil, fmt.Errorf("load groups: %w", err)
 	}
+	network, err := e.store.GetAccountNetwork(ctx, store.LockingStrengthNone, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("load network: %w", err)
+	}
 
 	snap := &accountSnapshot{
 		loadedAt:     time.Now(),
@@ -114,6 +181,7 @@ func (e *enricher) load(ctx context.Context, accountID string) (*accountSnapshot
 		policyNames:  make(map[string]string, len(policies)),
 		resources:    make(map[string]*resourceTypes.NetworkResource, len(resources)),
 		routeNames:   make(map[string]string, len(routes)),
+		overlay:      overlayPrefixes(network),
 	}
 	for _, p := range peers {
 		snap.peersByID[p.ID] = p

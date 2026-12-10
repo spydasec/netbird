@@ -356,3 +356,46 @@ func TestRetention_DeletesOldFlows(t *testing.T) {
 	require.Len(t, resp.Data, 1, "flows older than the retention period are deleted")
 	assert.Equal(t, "recent", resp.Data[0].FlowId)
 }
+
+func TestReceiver_ResolvesPeersThatJoinedAfterTheSnapshot(t *testing.T) {
+	f := newFixture(t)
+	f.setLogging(t, types.ExtraSettings{FlowEnabled: true})
+
+	warm := f.dial(t, f.tokenFor(t, f.alpha.ID))
+	expectInitiator(t, warm)
+	require.NoError(t, warm.Send(flowEvent(t, f.alpha, uuid.New(), flowproto.Type_TYPE_START, 0)))
+	_, err := warm.Recv()
+	require.NoError(t, err)
+
+	gammaKey, err := wgtypes.GeneratePrivateKey()
+	require.NoError(t, err)
+	gamma := &nbpeer.Peer{
+		ID: "gamma-peer", AccountID: testAccountID, Key: gammaKey.PublicKey().String(), Name: "browser-client", DNSLabel: "browser-client",
+		IP: netip.MustParseAddr("100.64.0.3"), Status: &nbpeer.PeerStatus{},
+	}
+	require.NoError(t, f.st.AddPeerToAccount(context.Background(), gamma))
+	// Age the cached snapshot past the reload limit, as if the peer joined a few seconds later.
+	e := f.module.receiver.enricher
+	e.mu.Lock()
+	e.snapshots[testAccountID].loadedAt = time.Now().Add(-2 * snapshotMinAge)
+	e.mu.Unlock()
+
+	stream := f.dial(t, f.tokenFor(t, gamma.ID))
+	expectInitiator(t, stream)
+	ev := flowEvent(t, gamma, uuid.New(), flowproto.Type_TYPE_START, 0)
+	ev.FlowFields.SourceIp = gamma.IP.AsSlice()
+	ev.FlowFields.DestIp = f.alpha.IP.AsSlice()
+	require.NoError(t, stream.Send(ev))
+	_, err = stream.Recv()
+	require.NoError(t, err)
+
+	var got *api.NetworkTrafficEvent
+	for _, row := range listEvents(t, f, "").Data {
+		if row.ReporterId == gamma.ID {
+			got = &row
+		}
+	}
+	require.NotNil(t, got, "the new peer's own event is stored, not dropped as coming from a stranger")
+	assert.Equal(t, "browser-client", got.Source.Name, "the new peer's address resolves to its name")
+	assert.Equal(t, "alpha", got.Destination.Name)
+}

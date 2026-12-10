@@ -114,6 +114,16 @@ func (r *receiver) saveEvent(ctx context.Context, peer *nbpeer.Peer, ev *flowpro
 		return status.Error(codes.Unavailable, "load account data")
 	}
 	rec, err := r.enricher.record(snap, peer, ev)
+	if snap.missesPeer(peer.ID, rec) {
+		fresh, ferr := r.enricher.refresh(ctx, peer.AccountID, snap)
+		if ferr != nil {
+			log.WithContext(ctx).Errorf("failed to reload account data for traffic events: %v", ferr)
+			return status.Error(codes.Unavailable, "load account data")
+		}
+		if fresh != snap {
+			rec, err = r.enricher.record(fresh, peer, ev)
+		}
+	}
 	if err != nil {
 		log.WithContext(ctx).Debugf("dropping traffic event from peer %s: %v", peer.ID, err)
 		return nil
