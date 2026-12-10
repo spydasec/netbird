@@ -51,6 +51,7 @@ func (s *Server) sessionHandler(session ssh.Session) {
 	}
 	logger.Info("SSH session started")
 	sessionStart := time.Now()
+	startKeepalive(session.Context(), logger)
 
 	defer s.unregisterSession(sessionKey)
 	defer func() {
