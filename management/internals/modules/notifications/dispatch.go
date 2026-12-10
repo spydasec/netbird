@@ -44,20 +44,35 @@ func (n *notification) details() [][2]string {
 			out = append(out, [2]string{k, s})
 		}
 	}
-	if name, ok := n.meta["name"]; ok {
+	if n.eventType == EventServiceUserCreate {
+		name, _ := n.meta["name"].(string)
+		add("Service user", firstNonEmpty(name, n.targetID))
+	} else if name, ok := n.meta["name"]; ok {
 		add("Peer", name)
 		add("Address", n.meta["ip"])
 		add("Domain", n.meta["fqdn"])
 	}
-	if n.target != nil {
+	if n.target != nil && n.eventType != EventServiceUserCreate {
 		add("User", firstNonEmpty(n.target.Email, n.target.Name, n.target.ID))
 	}
 	if n.initiator != nil {
 		add("By", firstNonEmpty(n.initiator.Email, n.initiator.Name, n.initiator.ID))
 	}
 	add("Setup key", n.meta["setup_key_name"])
-	add("Last seen", n.meta["last_seen"])
+	add("Last seen", readableTime(n.meta["last_seen"]))
 	return out
+}
+
+func readableTime(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return v
+	}
+	return t.UTC().Format(time.RFC1123)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -200,7 +215,9 @@ func (d *dispatcher) build(ctx context.Context, ev *activity.Event, t EventType)
 		targetID:  ev.TargetID,
 		meta:      publicMeta(ev.Meta),
 	}
-	n.initiator = d.lookupUser(ctx, ev.InitiatorID)
+	if ev.Activity != activity.PeerAddedWithSetupKey {
+		n.initiator = d.lookupUser(ctx, ev.InitiatorID)
+	}
 	if ev.Activity == activity.UserJoined || ev.Activity == activity.ServiceUserCreated {
 		n.target = d.lookupUser(ctx, ev.TargetID)
 	}

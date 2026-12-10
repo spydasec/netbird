@@ -58,5 +58,7 @@ func (m *Manager) Config(peerID string, peerGroups []string) *mgmproto.BirdDropC
 		log.Warnf("BirdDrop: %v", err)
 		return &mgmproto.BirdDropConfig{}
 	}
-	return &mgmproto.BirdDropConfig{Allowed: s.AllowsAny(peerGroups)}
+	allowed := s.AllowsAny(peerGroups)
+	m.Sent(peerID, accountID, allowed)
+	return &mgmproto.BirdDropConfig{Allowed: allowed}
 }

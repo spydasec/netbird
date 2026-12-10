@@ -33,6 +33,7 @@ func (s *BaseServer) BirdDropManager() *birddrop.Manager {
 			notifier.OnGroupsDeleted(m.GroupsDeleted)
 		}
 		m.OnChange(func(accountID string) { go s.pushNetbirdConfig(accountID) })
+		m.OnStaleDecision(s.pushNetbirdConfigToPeer)
 		nbgrpc.SetBirdDropConfigProvider(m)
 		return m
 	})

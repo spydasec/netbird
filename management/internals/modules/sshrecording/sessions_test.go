@@ -44,7 +44,7 @@ func recordSession(t *testing.T, f *fixture, output string) string {
 	hash, err := sshuserhash.HashUserID(testAdminID)
 	require.NoError(t, err)
 	rec, err := recording.Dial(ctx, f.address, f.token(t, f.peer.ID), recording.SessionStartInfo{
-		ClaimedPeerID: f.peer.ID, JWTUserIDHash: hash.String(), OSUsername: "ubuntu", Cols: 80, Rows: 24,
+		ClaimedPeerID: f.peer.Key, JWTUserIDHash: hash.String(), OSUsername: "ubuntu", Cols: 80, Rows: 24,
 		SourcePeerID: "spoofed", SourcePeerName: "spoofed", SourcePeerIP: f.peer.IP.String(),
 	})
 	require.NoError(t, err)

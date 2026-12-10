@@ -177,9 +177,35 @@ func TestDelivery_SubscribedEventsReachTheWebhook(t *testing.T) {
 	assert.Equal(t, "laptop", r.payload.Meta["name"])
 	assert.NotContains(t, r.payload.Meta, "serial_number", "only listed meta leaves the server")
 	assert.NotContains(t, r.payload.Meta, "location_connection_ip")
+	assert.Nil(t, r.payload.Initiator, "a setup key is not reported as the initiating user")
 
 	time.Sleep(100 * time.Millisecond)
 	assert.Len(t, rcv.requests(), 2, "no other event was delivered")
+}
+
+func TestNotificationDetails_Labels(t *testing.T) {
+	svc := &notification{
+		eventType: EventServiceUserCreate, targetID: "svc-1",
+		target:    &person{ID: "svc-1"},
+		initiator: &person{ID: "u1", Email: "admin@example.com"},
+		meta:      map[string]any{"name": "ci-bot"},
+	}
+	assert.Equal(t, [][2]string{{"Service user", "ci-bot"}, {"By", "admin@example.com"}}, svc.details(),
+		"a service user is labelled as one, without its raw ID")
+
+	svc.meta = map[string]any{}
+	assert.Equal(t, "svc-1", svc.details()[0][1], "a service user without a name falls back to its ID")
+
+	peer := &notification{
+		eventType: EventPeerAdd,
+		meta:      map[string]any{"name": "laptop", "ip": "100.64.0.9", "setup_key_name": "office"},
+	}
+	assert.Equal(t, [][2]string{{"Peer", "laptop"}, {"Address", "100.64.0.9"}, {"Setup key", "office"}}, peer.details(),
+		"a peer added with a setup key names the key, not a By line")
+
+	down := &notification{eventType: EventRoutingPeerDisconnect, meta: map[string]any{"name": "gw", "last_seen": "2026-12-09T05:58:48Z"}}
+	assert.Equal(t, [2]string{"Last seen", "Wed, 09 Dec 2026 05:58:48 UTC"}, down.details()[1],
+		"last seen reads like the email's Time line")
 }
 
 func TestDelivery_DisabledChannelGetsNothing(t *testing.T) {

@@ -131,7 +131,7 @@ func TestRecording_PeerStreamsToManagement(t *testing.T) {
 	require.Equal(t, f.address, cfg.GetUrl())
 	token := "Bearer " + cfg.GetTokenSignature() + "." + cfg.GetTokenPayload()
 
-	rec, err := f.dial(t, token, f.peer.ID)
+	rec, err := f.dial(t, token, f.peer.Key)
 	require.NoError(t, err, "the SSH server's recording client is accepted with the token from its config")
 	_, err = rec.Write([]byte("ubuntu@web-01:~$ uname -a\r\n"))
 	require.NoError(t, err)
@@ -161,10 +161,11 @@ func TestRecording_RefusesUnauthorizedStreams(t *testing.T) {
 	require.NoError(t, f.st.AddPeerToAccount(context.Background(), other))
 
 	for name, tc := range map[string]struct{ token, claimed string }{
-		"no token":                    {"Bearer ", f.peer.ID},
-		"tampered token":              {f.token(t, f.peer.ID) + "x", f.peer.ID},
-		"token for another peer":      {f.token(t, other.ID), f.peer.ID},
-		"peer outside recorded group": {f.token(t, other.ID), other.ID},
+		"no token":                    {"Bearer ", f.peer.Key},
+		"tampered token":              {f.token(t, f.peer.ID) + "x", f.peer.Key},
+		"token for another peer":      {f.token(t, other.ID), f.peer.Key},
+		"claims its ID, not its key":  {f.token(t, f.peer.ID), f.peer.ID},
+		"peer outside recorded group": {f.token(t, other.ID), other.Key},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assertRefused(t, f, tc.token, tc.claimed)
@@ -182,7 +183,7 @@ func TestRecording_RefusesWhenTurnedOff(t *testing.T) {
 	f.require(t, false)
 
 	assert.False(t, f.module.Config(f.peer.ID, []string{f.group}).GetRequired(), "peers are told recording is off")
-	assertRefused(t, f, token, f.peer.ID)
+	assertRefused(t, f, token, f.peer.Key)
 	sessions, _, err := f.module.meta.ListSessions(context.Background(), metadata.ListFilter{AccountID: testAccountID})
 	require.NoError(t, err)
 	assert.Empty(t, sessions, "management stores nothing once recording is off")
@@ -211,7 +212,7 @@ func TestRecording_ConfigFailsClosedWithoutAddress(t *testing.T) {
 func TestRecording_RetentionDeletesOldSessions(t *testing.T) {
 	f := newFixture(t)
 	f.require(t, true)
-	rec, err := f.dial(t, f.token(t, f.peer.ID), f.peer.ID)
+	rec, err := f.dial(t, f.token(t, f.peer.ID), f.peer.Key)
 	require.NoError(t, err)
 	rec.Close(0)
 	s := f.sessions(t)[0]

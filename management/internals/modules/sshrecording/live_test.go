@@ -57,7 +57,7 @@ func TestLiveView(t *testing.T) {
 	srv := liveServer(t, f, &viewer)
 
 	rec, err := recording.Dial(context.Background(), f.address, f.token(t, f.peer.ID), recording.SessionStartInfo{
-		ClaimedPeerID: f.peer.ID, OSUsername: "ubuntu", Cols: 80, Rows: 24,
+		ClaimedPeerID: f.peer.Key, OSUsername: "ubuntu", Cols: 80, Rows: 24,
 	})
 	require.NoError(t, err)
 	defer rec.Close(0)
@@ -132,7 +132,7 @@ func TestLiveView_RechecksAccessOnConnect(t *testing.T) {
 	srv := liveServer(t, f, &viewer)
 
 	rec, err := recording.Dial(context.Background(), f.address, f.token(t, f.peer.ID), recording.SessionStartInfo{
-		ClaimedPeerID: f.peer.ID, OSUsername: "ubuntu", Cols: 80, Rows: 24,
+		ClaimedPeerID: f.peer.Key, OSUsername: "ubuntu", Cols: 80, Rows: 24,
 	})
 	require.NoError(t, err)
 	defer rec.Close(0)

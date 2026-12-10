@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 	"sync"
 	"time"
 
@@ -73,7 +74,7 @@ func NewClient(addr, payload, signature string, interval time.Duration) (*GRPCCl
 		grpc.WithDefaultServiceConfig(`{"healthCheckConfig": {"serviceName": ""}}`),
 	)
 
-	target := parsedURL.Host
+	target := dialTarget(parsedURL.Host)
 	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("creating new grpc client: %w", err)
@@ -309,4 +310,13 @@ func defaultBackoff(ctx context.Context, interval time.Duration) backoff.BackOff
 // the local context is still alive.
 func isContextDone(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// dialTarget keeps gRPC's DNS resolver away from the browser build, which cannot
+// do DNS lookups; its WebSocket dialer resolves the host instead.
+func dialTarget(host string) string {
+	if runtime.GOOS == "js" {
+		return "passthrough:///" + host
+	}
+	return host
 }

@@ -38,7 +38,7 @@ func (m *Module) Config(peerID string, peerGroups []string) *mgmproto.SSHRecordi
 		return &mgmproto.SSHRecordingConfig{Required: true}
 	}
 	required := s.AllowsAny(peerGroups)
-	m.requirements.sent(peerID, accountID, required)
+	m.Settings.Sent(peerID, accountID, required)
 	if !required {
 		return &mgmproto.SSHRecordingConfig{}
 	}
@@ -66,9 +66,6 @@ func (a *tokenAuthenticator) Authenticate(ctx context.Context, claimedPeerID str
 	if err != nil {
 		return recordergrpc.Identity{}, err
 	}
-	if claimedPeerID != claims.PeerID {
-		return recordergrpc.Identity{}, fmt.Errorf("claimed peer %q does not match the token's peer", claimedPeerID)
-	}
 
 	accountID, err := a.m.store.GetAccountIDByPeerID(ctx, store.LockingStrengthNone, claims.PeerID)
 	if err != nil {
@@ -77,6 +74,10 @@ func (a *tokenAuthenticator) Authenticate(ctx context.Context, claimedPeerID str
 	peer, err := peertoken.ActivePeer(ctx, a.m.store, accountID, claims.PeerID)
 	if err != nil {
 		return recordergrpc.Identity{}, err
+	}
+	// The token names the peer by ID; the SSH server claims itself by its public key.
+	if claimedPeerID != peer.Key {
+		return recordergrpc.Identity{}, fmt.Errorf("%w: claimed peer %q does not match the token's peer", peertoken.ErrPeerNotAllowed, claimedPeerID)
 	}
 	if err := a.requireRecording(ctx, accountID, peer); err != nil {
 		return recordergrpc.Identity{}, err

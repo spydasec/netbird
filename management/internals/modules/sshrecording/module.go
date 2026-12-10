@@ -72,8 +72,6 @@ type Module struct {
 	sessions  *sessionsHandler
 	retention time.Duration
 
-	requirements requirementTracker
-
 	stopOnce sync.Once
 	cancel   context.CancelFunc
 	done     chan struct{}

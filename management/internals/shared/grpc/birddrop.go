@@ -10,6 +10,7 @@ var birdDropProvider atomic.Pointer[birdDropProviderHolder]
 
 type BirdDropConfigProvider interface {
 	Config(peerID string, peerGroups []string) *proto.BirdDropConfig
+	CheckDecision(peerID string, peerGroups []string)
 }
 
 type birdDropProviderHolder struct {
@@ -22,7 +23,11 @@ func SetBirdDropConfigProvider(p BirdDropConfigProvider) {
 
 func applyBirdDropConfig(peerID string, peerGroups []string, cfg *proto.NetbirdConfig) {
 	holder := birdDropProvider.Load()
-	if cfg == nil || holder == nil || holder.provider == nil {
+	if holder == nil || holder.provider == nil {
+		return
+	}
+	if cfg == nil {
+		holder.provider.CheckDecision(peerID, peerGroups)
 		return
 	}
 	cfg.Birddrop = holder.provider.Config(peerID, peerGroups)

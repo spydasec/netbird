@@ -51,6 +51,7 @@ type Manager struct {
 	eventStore  activity.Store
 	permissions permissions.Manager
 	onChange    func(accountID string)
+	decisions   decisionTracker
 }
 
 func NewManager(opts Options, st store.Store, eventStore activity.Store, perms permissions.Manager) (*Manager, error) {
