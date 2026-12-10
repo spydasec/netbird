@@ -49,7 +49,7 @@ func NewClient(addr, payload, signature string, interval time.Duration) (*GRPCCl
 	}
 	var opts []grpc.DialOption
 	tlsEnabled := parsedURL.Scheme == "https"
-	if tlsEnabled {
+	if tlsEnabled && runtime.GOOS != "js" {
 		certPool, err := x509.SystemCertPool()
 		if err != nil || certPool == nil {
 			log.Debugf("System cert pool not available; falling back to embedded cert, error: %v", err)
