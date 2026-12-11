@@ -829,10 +829,12 @@ func (e NetworkResourceType) Valid() bool {
 
 // Defines values for NotificationChannelType.
 const (
-	NotificationChannelTypeDiscord NotificationChannelType = "discord"
-	NotificationChannelTypeEmail   NotificationChannelType = "email"
-	NotificationChannelTypeSlack   NotificationChannelType = "slack"
-	NotificationChannelTypeWebhook NotificationChannelType = "webhook"
+	NotificationChannelTypeDiscord  NotificationChannelType = "discord"
+	NotificationChannelTypeEmail    NotificationChannelType = "email"
+	NotificationChannelTypeSlack    NotificationChannelType = "slack"
+	NotificationChannelTypeTeams    NotificationChannelType = "teams"
+	NotificationChannelTypeTelegram NotificationChannelType = "telegram"
+	NotificationChannelTypeWebhook  NotificationChannelType = "webhook"
 )
 
 // Valid indicates whether the value is a known member of the NotificationChannelType enum.
@@ -843,6 +845,10 @@ func (e NotificationChannelType) Valid() bool {
 	case NotificationChannelTypeEmail:
 		return true
 	case NotificationChannelTypeSlack:
+		return true
+	case NotificationChannelTypeTeams:
+		return true
+	case NotificationChannelTypeTelegram:
 		return true
 	case NotificationChannelTypeWebhook:
 		return true
@@ -4380,6 +4386,8 @@ type NotificationChannelRequest struct {
 	// - `webhook`: requires a `WebhookTarget` object
 	// - `slack`: requires a `SlackTarget` object
 	// - `discord`: requires a `DiscordTarget` object
+	// - `teams`: requires a `TeamsTarget` object
+	// - `telegram`: requires a `TelegramTarget` object
 	Target *NotificationChannelRequest_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4391,6 +4399,8 @@ type NotificationChannelRequest struct {
 // - `webhook`: requires a `WebhookTarget` object
 // - `slack`: requires a `SlackTarget` object
 // - `discord`: requires a `DiscordTarget` object
+// - `teams`: requires a `TeamsTarget` object
+// - `telegram`: requires a `TelegramTarget` object
 type NotificationChannelRequest_Target struct {
 	union json.RawMessage
 }
@@ -4411,6 +4421,8 @@ type NotificationChannelResponse struct {
 	// - `webhook`: a `WebhookTarget` object
 	// - `slack`: a `SlackTarget` object
 	// - `discord`: a `DiscordTarget` object
+	// - `teams`: a `TeamsTarget` object
+	// - `telegram`: a `TelegramTarget` object
 	Target *NotificationChannelResponse_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4422,6 +4434,8 @@ type NotificationChannelResponse struct {
 // - `webhook`: a `WebhookTarget` object
 // - `slack`: a `SlackTarget` object
 // - `discord`: a `DiscordTarget` object
+// - `teams`: a `TeamsTarget` object
+// - `telegram`: a `TelegramTarget` object
 type NotificationChannelResponse_Target struct {
 	union json.RawMessage
 }
@@ -5952,6 +5966,22 @@ type SyncResult struct {
 	Result *string `json:"result,omitempty"`
 }
 
+// TeamsTarget Target configuration for Microsoft Teams notification channels.
+type TeamsTarget struct {
+	// Url The Teams Workflows webhook URL ("Post to a channel when a webhook request is received").
+	// It is a secret; in GET responses its path and query are masked.
+	Url string `json:"url"`
+}
+
+// TelegramTarget Target configuration for Telegram notification channels.
+type TelegramTarget struct {
+	// BotToken The bot token from @BotFather. It is a secret; in GET responses only the bot ID before the colon is shown.
+	BotToken string `json:"bot_token"`
+
+	// ChatId The chat to post to, a numeric ID such as -1001234567890 or a channel's @username.
+	ChatId string `json:"chat_id"`
+}
+
 // TenantGroupResponse defines model for TenantGroupResponse.
 type TenantGroupResponse struct {
 	// Id The Group ID
@@ -7098,6 +7128,58 @@ func (t *NotificationChannelRequest_Target) MergeDiscordTarget(v DiscordTarget) 
 	return err
 }
 
+// AsTeamsTarget returns the union data inside the NotificationChannelRequest_Target as a TeamsTarget
+func (t NotificationChannelRequest_Target) AsTeamsTarget() (TeamsTarget, error) {
+	var body TeamsTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTeamsTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided TeamsTarget
+func (t *NotificationChannelRequest_Target) FromTeamsTarget(v TeamsTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTeamsTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided TeamsTarget
+func (t *NotificationChannelRequest_Target) MergeTeamsTarget(v TeamsTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTelegramTarget returns the union data inside the NotificationChannelRequest_Target as a TelegramTarget
+func (t NotificationChannelRequest_Target) AsTelegramTarget() (TelegramTarget, error) {
+	var body TelegramTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTelegramTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided TelegramTarget
+func (t *NotificationChannelRequest_Target) FromTelegramTarget(v TelegramTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTelegramTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided TelegramTarget
+func (t *NotificationChannelRequest_Target) MergeTelegramTarget(v TelegramTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t NotificationChannelRequest_Target) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -7202,6 +7284,58 @@ func (t *NotificationChannelResponse_Target) FromDiscordTarget(v DiscordTarget) 
 
 // MergeDiscordTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided DiscordTarget
 func (t *NotificationChannelResponse_Target) MergeDiscordTarget(v DiscordTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTeamsTarget returns the union data inside the NotificationChannelResponse_Target as a TeamsTarget
+func (t NotificationChannelResponse_Target) AsTeamsTarget() (TeamsTarget, error) {
+	var body TeamsTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTeamsTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided TeamsTarget
+func (t *NotificationChannelResponse_Target) FromTeamsTarget(v TeamsTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTeamsTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided TeamsTarget
+func (t *NotificationChannelResponse_Target) MergeTeamsTarget(v TeamsTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTelegramTarget returns the union data inside the NotificationChannelResponse_Target as a TelegramTarget
+func (t NotificationChannelResponse_Target) AsTelegramTarget() (TelegramTarget, error) {
+	var body TelegramTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTelegramTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided TelegramTarget
+func (t *NotificationChannelResponse_Target) FromTelegramTarget(v TelegramTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTelegramTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided TelegramTarget
+func (t *NotificationChannelResponse_Target) MergeTelegramTarget(v TelegramTarget) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -190,6 +191,60 @@ func discordEscape(s string) string {
 		"\\", "\\\\", "*", "\\*", "_", "\\_", "~", "\\~", "`", "\\`", "|", "\\|",
 		">", "\\>", "#", "\\#", "[", "\\[", "]", "\\]", "<", "\\<",
 	).Replace(s)
+}
+
+// teamsBody is an Adaptive Card for a Teams Workflows "post to a channel" webhook.
+func (n *notification) teamsBody() map[string]any {
+	facts := make([]map[string]string, 0)
+	for _, line := range n.details() {
+		facts = append(facts, map[string]string{"title": teamsEscape(line[0]), "value": teamsEscape(line[1])})
+	}
+	body := []map[string]any{{
+		"type": "TextBlock", "text": teamsEscape(n.eventType.Description()),
+		"weight": "Bolder", "size": "Medium", "wrap": true,
+	}}
+	if len(facts) > 0 {
+		body = append(body, map[string]any{"type": "FactSet", "facts": facts})
+	}
+	return map[string]any{
+		"type": "message",
+		"attachments": []map[string]any{{
+			"contentType": "application/vnd.microsoft.card.adaptive",
+			"content": map[string]any{
+				"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+				"type":    "AdaptiveCard",
+				"version": "1.4",
+				"body":    body,
+			},
+		}},
+	}
+}
+
+// teamsEscape stops account values from adding Markdown formatting or links to a card.
+func teamsEscape(s string) string {
+	return strings.NewReplacer(
+		"\\", "\\\\", "*", "\\*", "_", "\\_", "~", "\\~", "`", "\\`", "[", "\\[", "]", "\\]",
+		"(", "\\(", ")", "\\)", "#", "\\#", ">", "\\>", "\n", " ", "\r", " ",
+	).Replace(s)
+}
+
+// telegramAPI is a variable so tests can point the client at a local server.
+var telegramAPI = "https://api.telegram.org"
+
+// telegramBody renders values as code, so a peer named "@admin" or "#tag" mentions
+// and links nothing.
+func (n *notification) telegramBody(chatID string) map[string]any {
+	var b strings.Builder
+	b.WriteString("<b>" + html.EscapeString(n.eventType.Description()) + "</b>")
+	for _, line := range n.details() {
+		b.WriteString("\n" + html.EscapeString(line[0]) + ": <code>" + html.EscapeString(line[1]) + "</code>")
+	}
+	return map[string]any{
+		"chat_id":                  chatID,
+		"text":                     b.String(),
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
+	}
 }
 
 func slackEscape(s string) string {

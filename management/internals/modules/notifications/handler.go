@@ -237,6 +237,10 @@ func toResponse(c *Channel) api.NotificationChannelResponse {
 		err = target.FromSlackTarget(api.SlackTarget{Url: t.URL})
 	case ChannelDiscord:
 		err = target.FromDiscordTarget(api.DiscordTarget{Url: t.URL})
+	case ChannelTeams:
+		err = target.FromTeamsTarget(api.TeamsTarget{Url: t.URL})
+	case ChannelTelegram:
+		err = target.FromTelegramTarget(api.TelegramTarget{BotToken: t.BotToken, ChatId: t.ChatID})
 	default:
 		w := api.WebhookTarget{Url: t.URL}
 		if len(t.Headers) > 0 {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,10 +22,12 @@ import (
 type ChannelType string
 
 const (
-	ChannelEmail   ChannelType = "email"
-	ChannelWebhook ChannelType = "webhook"
-	ChannelSlack   ChannelType = "slack"
-	ChannelDiscord ChannelType = "discord"
+	ChannelEmail    ChannelType = "email"
+	ChannelWebhook  ChannelType = "webhook"
+	ChannelSlack    ChannelType = "slack"
+	ChannelDiscord  ChannelType = "discord"
+	ChannelTeams    ChannelType = "teams"
+	ChannelTelegram ChannelType = "telegram"
 )
 
 const (
@@ -40,14 +43,20 @@ const (
 var (
 	slackHosts   = []string{"hooks.slack.com", "hooks.slack-gov.com"}
 	discordHosts = []string{"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}
+	// Teams Workflows webhooks are served from Power Automate, under these domains.
+	teamsHostSuffixes = []string{".logic.azure.com", ".api.powerplatform.com", ".logic.azure.us", ".api.powerplatform.us"}
+	telegramToken     = regexp.MustCompile(`^[0-9]{5,15}:[A-Za-z0-9_-]{30,64}$`)
+	telegramChat      = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$`)
 )
 
 var reservedHeaders = []string{"host", "content-length", "content-type", "transfer-encoding", "connection"}
 
 type Target struct {
-	Emails  []string          `json:"emails,omitempty"`
-	URL     string            `json:"url,omitempty"`
-	Headers map[string]string `json:"headers,omitempty"`
+	Emails   []string          `json:"emails,omitempty"`
+	URL      string            `json:"url,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	BotToken string            `json:"bot_token,omitempty"`
+	ChatID   string            `json:"chat_id,omitempty"`
 }
 
 type Channel struct {
@@ -217,7 +226,7 @@ func invalidf(format string, args ...any) error {
 // validate checks a channel before it is stored.
 func (c *Channel) validate(opts validateOptions) error {
 	switch c.Type {
-	case ChannelEmail, ChannelWebhook, ChannelSlack, ChannelDiscord:
+	case ChannelEmail, ChannelWebhook, ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram:
 	default:
 		return invalidf("unknown channel type %q", c.Type)
 	}
@@ -230,6 +239,9 @@ func (c *Channel) validate(opts validateOptions) error {
 	if c.Target == nil {
 		return nil
 	}
+	if c.Type != ChannelTelegram && (c.Target.BotToken != "" || c.Target.ChatID != "") {
+		return invalidf("only a Telegram channel takes a bot token and chat ID")
+	}
 	switch c.Type {
 	case ChannelEmail:
 		if c.Enabled && !opts.emailAvailable {
@@ -240,6 +252,10 @@ func (c *Channel) validate(opts validateOptions) error {
 		return validateSlack(c.Target)
 	case ChannelDiscord:
 		return validateDiscord(c.Target)
+	case ChannelTeams:
+		return validateTeams(c.Target)
+	case ChannelTelegram:
+		return validateTelegram(c.Target)
 	default:
 		return validateWebhook(c.Target, opts.allowPrivate)
 	}
@@ -276,6 +292,35 @@ func validateSlack(t *Target) error {
 	}
 	if u.Scheme != "https" || !slices.Contains(slackHosts, strings.ToLower(u.Hostname())) || u.Port() != "" {
 		return invalidf("a Slack channel must use a Slack incoming webhook URL (https://hooks.slack.com/...)")
+	}
+	return nil
+}
+
+func validateTeams(t *Target) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 || t.BotToken != "" || t.ChatID != "" {
+		return invalidf("a Teams channel takes only a Workflows webhook URL")
+	}
+	u, err := parseTargetURL(t.URL)
+	if err != nil {
+		return err
+	}
+	host := strings.ToLower(u.Hostname())
+	known := slices.ContainsFunc(teamsHostSuffixes, func(s string) bool { return strings.HasSuffix(host, s) })
+	if u.Scheme != "https" || !known || (u.Port() != "" && u.Port() != "443") || !strings.Contains(u.Path, "/workflows/") {
+		return invalidf("a Teams channel must use a Teams Workflows webhook URL (https://...logic.azure.com/workflows/...)")
+	}
+	return nil
+}
+
+func validateTelegram(t *Target) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 || t.URL != "" {
+		return invalidf("a Telegram channel takes only a bot token and a chat ID")
+	}
+	if !telegramToken.MatchString(t.BotToken) {
+		return invalidf("invalid Telegram bot token: copy it from @BotFather (123456789:AA...)")
+	}
+	if !telegramChat.MatchString(t.ChatID) {
+		return invalidf("invalid Telegram chat ID: a number such as -1001234567890, or a channel's @username")
 	}
 	return nil
 }
@@ -358,7 +403,8 @@ func (c *Channel) maskedTarget() *Target {
 	if c.Target == nil {
 		return nil
 	}
-	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: maskURL(c.Target.URL)}
+	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: maskURL(c.Target.URL),
+		BotToken: maskBotToken(c.Target.BotToken), ChatID: c.Target.ChatID}
 	if len(c.Target.Headers) > 0 {
 		out.Headers = make(map[string]string, len(c.Target.Headers))
 		for k, v := range c.Target.Headers {
@@ -366,6 +412,17 @@ func (c *Channel) maskedTarget() *Target {
 		}
 	}
 	return out
+}
+
+// maskBotToken keeps the bot's numeric ID, which is public, and hides the secret part.
+func maskBotToken(token string) string {
+	if token == "" {
+		return ""
+	}
+	if id, _, ok := strings.Cut(token, ":"); ok {
+		return id + ":" + masked
+	}
+	return masked
 }
 
 func maskHeaderValue(v string) string {
@@ -391,6 +448,10 @@ func maskURL(raw string) string {
 func (t *Target) mergeMasked(stored *Target) {
 	if stored == nil {
 		return
+	}
+	// The token only ever goes to api.telegram.org, so it is kept whatever the chat.
+	if t.BotToken != "" && t.BotToken == maskBotToken(stored.BotToken) {
+		t.BotToken = stored.BotToken
 	}
 	if t.URL == maskURL(stored.URL) {
 		t.URL = stored.URL

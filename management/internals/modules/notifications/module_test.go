@@ -299,6 +299,20 @@ func TestAPI_Validation(t *testing.T) {
 			"target": map[string]any{"url": "https://discord.com/oauth2/authorize"}},
 		"discord over http": {"type": "discord", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "http://discord.com/api/webhooks/1/x"}},
+		"teams to another host": {"type": "teams", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://logic.azure.com.attacker.example/workflows/x"}},
+		"teams outside workflows": {"type": "teams", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://prod-1.westus.logic.azure.com/other"}},
+		"teams on another port": {"type": "teams", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://prod-1.westus.logic.azure.com:8443/workflows/x"}},
+		"telegram bad token": {"type": "telegram", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"bot_token": "not-a-token", "chat_id": "-100123"}},
+		"telegram bad chat": {"type": "telegram", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"bot_token": testBotToken, "chat_id": "../etc"}},
+		"telegram with a url": {"type": "telegram", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"bot_token": testBotToken, "chat_id": "-100123", "url": "https://evil.example"}},
+		"bot token on a webhook": {"type": "webhook", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://hooks.example.com/x", "bot_token": testBotToken}},
 		"plain http webhook": {"type": "webhook", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "http://hooks.example.com/x"}},
 		"reserved header": {"type": "webhook", "enabled": true, "event_types": []string{},
@@ -465,4 +479,76 @@ func TestAPI_DiscordURLIsMasked(t *testing.T) {
 	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
 	require.NoError(t, err)
 	assert.Equal(t, "https://discord.com/api/webhooks/123/secret", ch.Target.URL, "the full URL is stored")
+}
+
+const testBotToken = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawZ"
+
+func TestAPI_TeamsURLIsMasked(t *testing.T) {
+	f := newFixture(t, false)
+	url := "https://prod-27.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=secret"
+	created := f.createChannel(t, map[string]any{
+		"type": "teams", "enabled": true, "event_types": []string{"user.join"},
+		"target": map[string]any{"url": url},
+	})
+	assert.Equal(t, "https://prod-27.westus.logic.azure.com:443/****", created["target"].(map[string]any)["url"],
+		"the signature in the query is hidden")
+
+	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, url, ch.Target.URL, "the full URL is stored")
+}
+
+func TestAPI_TelegramTokenIsMasked(t *testing.T) {
+	f := newFixture(t, false)
+	created := f.createChannel(t, map[string]any{
+		"type": "telegram", "enabled": true, "event_types": []string{"user.join"},
+		"target": map[string]any{"bot_token": testBotToken, "chat_id": "-100123"},
+	})
+	target := created["target"].(map[string]any)
+	assert.Equal(t, "123456789:****", target["bot_token"], "only the public bot ID is shown")
+	assert.Equal(t, "-100123", target["chat_id"])
+
+	// Saving the masked token back, with a new chat, keeps the stored token.
+	rec := f.call(t, testAdminID, http.MethodPut, "/channels/"+created["id"].(string), map[string]any{
+		"type": "telegram", "enabled": true, "event_types": []string{"user.join"},
+		"target": map[string]any{"bot_token": "123456789:****", "chat_id": "-100456"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, testBotToken, ch.Target.BotToken, "the masked token keeps the stored one")
+	assert.Equal(t, "-100456", ch.Target.ChatID)
+}
+
+func TestDelivery_Telegram(t *testing.T) {
+	f := newFixture(t, true)
+	var got struct {
+		path string
+		body map[string]any
+	}
+	done := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.path = r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&got.body)
+		done <- struct{}{}
+	}))
+	t.Cleanup(srv.Close)
+	prev := telegramAPI
+	telegramAPI = srv.URL
+	t.Cleanup(func() { telegramAPI = prev })
+
+	f.createChannel(t, map[string]any{
+		"type": "telegram", "enabled": true, "event_types": []string{"peer.add"},
+		"target": map[string]any{"bot_token": testBotToken, "chat_id": "-100123"},
+	})
+	f.save(t, &activity.Event{Activity: activity.PeerAddedWithSetupKey, TargetID: "peer-1", Meta: map[string]any{"name": "laptop"}})
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Telegram API was not called")
+	}
+	assert.Equal(t, "/bot"+testBotToken+"/sendMessage", got.path, "the message goes to the bot's sendMessage method")
+	assert.Equal(t, "-100123", got.body["chat_id"])
+	assert.Contains(t, got.body["text"], "<code>laptop</code>")
 }

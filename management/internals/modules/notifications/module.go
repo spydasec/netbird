@@ -162,6 +162,10 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 		return postJSON(ctx, m.http, t.URL, nil, d.n.slackBody())
 	case ChannelDiscord:
 		return postJSON(ctx, m.http, t.URL, nil, d.n.discordBody())
+	case ChannelTeams:
+		return postJSON(ctx, m.http, t.URL, nil, d.n.teamsBody())
+	case ChannelTelegram:
+		return postJSON(ctx, m.http, telegramAPI+"/bot"+t.BotToken+"/sendMessage", nil, d.n.telegramBody(t.ChatID))
 	case ChannelEmail:
 		if m.mailer == nil {
 			return permanentError{errors.New("no SMTP server is configured")}

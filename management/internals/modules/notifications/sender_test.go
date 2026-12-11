@@ -100,3 +100,28 @@ func TestDiscordBody_EscapesAccountValues(t *testing.T) {
 	long := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": strings.Repeat("x", 3000)}}
 	assert.LessOrEqual(t, len([]rune(long.discordBody()["content"].(string))), discordMaxContent, "content fits Discord's limit")
 }
+
+func TestTeamsBody_EscapesAccountValues(t *testing.T) {
+	n := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": "**bold** [click](https://evil)\nInjected: line"}}
+	card := n.teamsBody()["attachments"].([]map[string]any)[0]["content"].(map[string]any)
+	body := card["body"].([]map[string]any)
+	assert.Equal(t, "Peer added", body[0]["text"], "the event is the card's heading")
+	facts := body[1]["facts"].([]map[string]string)
+	assert.Equal(t, "Peer", facts[0]["title"])
+	value := facts[0]["value"]
+	assert.NotContains(t, value, "[click](", "a peer name cannot inject a link")
+	assert.NotContains(t, value, "\n", "a peer name cannot add a line")
+	assert.Contains(t, value, `\*\*bold\*\*`, "a peer name cannot format the card")
+}
+
+func TestTelegramBody_EscapesAccountValues(t *testing.T) {
+	n := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": `@admin <a href="https://evil">x</a> #tag`}}
+	body := n.telegramBody("-100123")
+	text := body["text"].(string)
+	assert.Equal(t, "-100123", body["chat_id"])
+	assert.Equal(t, "HTML", body["parse_mode"])
+	assert.True(t, strings.HasPrefix(text, "<b>Peer added</b>"))
+	assert.NotContains(t, text, "<a href", "a peer name cannot inject a link")
+	assert.Contains(t, text, "<code>@admin &lt;a href=&#34;https://evil&#34;&gt;x&lt;/a&gt; #tag</code>",
+		"values are escaped and wrapped in code, so mentions and hashtags stay inert")
+}

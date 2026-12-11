@@ -5005,6 +5005,8 @@ components:
         - webhook
         - slack
         - discord
+        - teams
+        - telegram
       example: "email"
     NotificationEventType:
       type: string
@@ -5071,6 +5073,35 @@ components:
           example: "https://discord.com/api/webhooks/123456789012345678/XXXX"
       required:
         - url
+    TeamsTarget:
+      type: object
+      description: Target configuration for Microsoft Teams notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Teams Workflows webhook URL ("Post to a channel when a webhook request is received").
+            It is a secret; in GET responses its path and query are masked.
+          example: "https://prod-00.westus.logic.azure.com:443/workflows/XXXX/triggers/manual/paths/invoke?api-version=2016-06-01&sig=XXXX"
+      required:
+        - url
+    TelegramTarget:
+      type: object
+      description: Target configuration for Telegram notification channels.
+      properties:
+        bot_token:
+          type: string
+          description: |
+            The bot token from @BotFather. It is a secret; in GET responses only the bot ID before the colon is shown.
+          example: "123456789:AAXXXX"
+        chat_id:
+          type: string
+          description: The chat to post to, a numeric ID such as -1001234567890 or a channel's @username.
+          example: "-1001234567890"
+      required:
+        - bot_token
+        - chat_id
     NotificationChannelRequest:
       type: object
       description: Request body for creating or updating a notification channel.
@@ -5084,11 +5115,15 @@ components:
             - `webhook`: requires a `WebhookTarget` object
             - `slack`: requires a `SlackTarget` object
             - `discord`: requires a `DiscordTarget` object
+            - `teams`: requires a `TeamsTarget` object
+            - `telegram`: requires a `TelegramTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
             - $ref: '#/components/schemas/SlackTarget'
             - $ref: '#/components/schemas/DiscordTarget'
+            - $ref: '#/components/schemas/TeamsTarget'
+            - $ref: '#/components/schemas/TelegramTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.
@@ -5121,11 +5156,15 @@ components:
             - `webhook`: a `WebhookTarget` object
             - `slack`: a `SlackTarget` object
             - `discord`: a `DiscordTarget` object
+            - `teams`: a `TeamsTarget` object
+            - `telegram`: a `TelegramTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
             - $ref: '#/components/schemas/SlackTarget'
             - $ref: '#/components/schemas/DiscordTarget'
+            - $ref: '#/components/schemas/TeamsTarget'
+            - $ref: '#/components/schemas/TelegramTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.
