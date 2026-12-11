@@ -164,6 +164,34 @@ func (n *notification) slackBody() map[string]any {
 	return map[string]any{"text": b.String()}
 }
 
+// discordMaxContent is Discord's limit on a message's content.
+const discordMaxContent = 2000
+
+// discordBody escapes Markdown in account values and allows no mentions, so a peer
+// named "@everyone" cannot ping the server.
+func (n *notification) discordBody() map[string]any {
+	var b strings.Builder
+	b.WriteString("**" + discordEscape(n.eventType.Description()) + "**")
+	for _, line := range n.details() {
+		b.WriteString("\n" + discordEscape(line[0]) + ": " + discordEscape(line[1]))
+	}
+	content := b.String()
+	if r := []rune(content); len(r) > discordMaxContent {
+		content = string(r[:discordMaxContent-1]) + "…"
+	}
+	return map[string]any{
+		"content":          content,
+		"allowed_mentions": map[string]any{"parse": []string{}},
+	}
+}
+
+func discordEscape(s string) string {
+	return strings.NewReplacer(
+		"\\", "\\\\", "*", "\\*", "_", "\\_", "~", "\\~", "`", "\\`", "|", "\\|",
+		">", "\\>", "#", "\\#", "[", "\\[", "]", "\\]", "<", "\\<",
+	).Replace(s)
+}
+
 func slackEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }

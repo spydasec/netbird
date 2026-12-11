@@ -24,6 +24,7 @@ const (
 	ChannelEmail   ChannelType = "email"
 	ChannelWebhook ChannelType = "webhook"
 	ChannelSlack   ChannelType = "slack"
+	ChannelDiscord ChannelType = "discord"
 )
 
 const (
@@ -36,7 +37,10 @@ const (
 	masked                = "****"
 )
 
-var slackHosts = []string{"hooks.slack.com", "hooks.slack-gov.com"}
+var (
+	slackHosts   = []string{"hooks.slack.com", "hooks.slack-gov.com"}
+	discordHosts = []string{"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}
+)
 
 var reservedHeaders = []string{"host", "content-length", "content-type", "transfer-encoding", "connection"}
 
@@ -213,7 +217,7 @@ func invalidf(format string, args ...any) error {
 // validate checks a channel before it is stored.
 func (c *Channel) validate(opts validateOptions) error {
 	switch c.Type {
-	case ChannelEmail, ChannelWebhook, ChannelSlack:
+	case ChannelEmail, ChannelWebhook, ChannelSlack, ChannelDiscord:
 	default:
 		return invalidf("unknown channel type %q", c.Type)
 	}
@@ -234,6 +238,8 @@ func (c *Channel) validate(opts validateOptions) error {
 		return validateEmails(c.Target)
 	case ChannelSlack:
 		return validateSlack(c.Target)
+	case ChannelDiscord:
+		return validateDiscord(c.Target)
 	default:
 		return validateWebhook(c.Target, opts.allowPrivate)
 	}
@@ -270,6 +276,21 @@ func validateSlack(t *Target) error {
 	}
 	if u.Scheme != "https" || !slices.Contains(slackHosts, strings.ToLower(u.Hostname())) || u.Port() != "" {
 		return invalidf("a Slack channel must use a Slack incoming webhook URL (https://hooks.slack.com/...)")
+	}
+	return nil
+}
+
+func validateDiscord(t *Target) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("a Discord channel takes only a webhook URL")
+	}
+	u, err := parseTargetURL(t.URL)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" || !slices.Contains(discordHosts, strings.ToLower(u.Hostname())) || u.Port() != "" ||
+		!strings.HasPrefix(u.Path, "/api/webhooks/") {
+		return invalidf("a Discord channel must use a Discord webhook URL (https://discord.com/api/webhooks/...)")
 	}
 	return nil
 }

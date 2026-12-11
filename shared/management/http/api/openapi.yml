@@ -5004,6 +5004,7 @@ components:
         - email
         - webhook
         - slack
+        - discord
       example: "email"
     NotificationEventType:
       type: string
@@ -5058,6 +5059,18 @@ components:
           example: "https://hooks.slack.com/services/T000/B000/XXXX"
       required:
         - url
+    DiscordTarget:
+      type: object
+      description: Target configuration for Discord notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Discord channel webhook URL. It is a secret; in GET responses its path is masked.
+          example: "https://discord.com/api/webhooks/123456789012345678/XXXX"
+      required:
+        - url
     NotificationChannelRequest:
       type: object
       description: Request body for creating or updating a notification channel.
@@ -5070,10 +5083,12 @@ components:
             - `email`: requires an `EmailTarget` object
             - `webhook`: requires a `WebhookTarget` object
             - `slack`: requires a `SlackTarget` object
+            - `discord`: requires a `DiscordTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
             - $ref: '#/components/schemas/SlackTarget'
+            - $ref: '#/components/schemas/DiscordTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.
@@ -5105,10 +5120,12 @@ components:
             - `email`: an `EmailTarget` object
             - `webhook`: a `WebhookTarget` object
             - `slack`: a `SlackTarget` object
+            - `discord`: a `DiscordTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
             - $ref: '#/components/schemas/SlackTarget'
+            - $ref: '#/components/schemas/DiscordTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.

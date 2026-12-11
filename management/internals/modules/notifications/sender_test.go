@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -85,4 +86,17 @@ func TestPostJSON_ErrorOmitsURL(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "SECRETTOKEN")
 	assert.Contains(t, err.Error(), "127.0.0.1:1", "the host is kept for context")
+}
+
+func TestDiscordBody_EscapesAccountValues(t *testing.T) {
+	n := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": "@everyone **bold** [click](https://evil)"}}
+	body := n.discordBody()
+	content := body["content"].(string)
+	assert.True(t, strings.HasPrefix(content, "**Peer added**"), "the event title is bold")
+	assert.NotContains(t, content, "[click](", "a peer name cannot inject a link")
+	assert.Contains(t, content, `\*\*bold\*\*`, "a peer name cannot format the message")
+	assert.Equal(t, map[string]any{"parse": []string{}}, body["allowed_mentions"], "no mention in a message pings anyone")
+
+	long := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": strings.Repeat("x", 3000)}}
+	assert.LessOrEqual(t, len([]rune(long.discordBody()["content"].(string))), discordMaxContent, "content fits Discord's limit")
 }

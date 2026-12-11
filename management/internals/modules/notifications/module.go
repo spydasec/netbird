@@ -160,6 +160,8 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 		return postJSON(ctx, m.http, t.URL, t.Headers, d.n.webhookBody())
 	case ChannelSlack:
 		return postJSON(ctx, m.http, t.URL, nil, d.n.slackBody())
+	case ChannelDiscord:
+		return postJSON(ctx, m.http, t.URL, nil, d.n.discordBody())
 	case ChannelEmail:
 		if m.mailer == nil {
 			return permanentError{errors.New("no SMTP server is configured")}

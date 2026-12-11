@@ -293,6 +293,12 @@ func TestAPI_Validation(t *testing.T) {
 	for name, body := range map[string]map[string]any{
 		"slack to another host": {"type": "slack", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "https://attacker.example/services/x"}},
+		"discord to another host": {"type": "discord", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://discord.com.attacker.example/api/webhooks/1/x"}},
+		"discord outside the webhook API": {"type": "discord", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://discord.com/oauth2/authorize"}},
+		"discord over http": {"type": "discord", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "http://discord.com/api/webhooks/1/x"}},
 		"plain http webhook": {"type": "webhook", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "http://hooks.example.com/x"}},
 		"reserved header": {"type": "webhook", "enabled": true, "event_types": []string{},
@@ -445,4 +451,18 @@ func cloneMap(m map[string]any) map[string]any {
 	var out map[string]any
 	_ = json.Unmarshal(b, &out)
 	return out
+}
+
+func TestAPI_DiscordURLIsMasked(t *testing.T) {
+	f := newFixture(t, false)
+	created := f.createChannel(t, map[string]any{
+		"type": "discord", "enabled": true, "event_types": []string{"user.join"},
+		"target": map[string]any{"url": "https://discord.com/api/webhooks/123/secret"},
+	})
+	assert.Equal(t, "discord", created["type"])
+	assert.Equal(t, "https://discord.com/****", created["target"].(map[string]any)["url"])
+
+	ch, err := f.module.channels.get(context.Background(), testAccountID, created["id"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, "https://discord.com/api/webhooks/123/secret", ch.Target.URL, "the full URL is stored")
 }
