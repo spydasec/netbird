@@ -311,6 +311,26 @@ func TestAPI_Validation(t *testing.T) {
 			"target": map[string]any{"bot_token": testBotToken, "chat_id": "../etc"}},
 		"telegram with a url": {"type": "telegram", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"bot_token": testBotToken, "chat_id": "-100123", "url": "https://evil.example"}},
+		"ntfy without a topic": {"type": "ntfy", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://ntfy.sh/"}},
+		"ntfy over http": {"type": "ntfy", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "http://ntfy.sh/alerts"}},
+		"ntfy with a query": {"type": "ntfy", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://ntfy.sh/alerts?x=1"}},
+		"ntfy bad token": {"type": "ntfy", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://ntfy.sh/alerts", "token": "a\r\nb"}},
+		"gotify without a token": {"type": "gotify", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://gotify.example.com"}},
+		"google chat to another host": {"type": "google_chat", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://chat.googleapis.com.attacker.example/v1/spaces/x/messages"}},
+		"google chat outside spaces": {"type": "google_chat", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://chat.googleapis.com/v1/users/x"}},
+		"mattermost outside hooks": {"type": "mattermost", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://chat.example.com/api/v4/posts"}},
+		"rocketchat over http": {"type": "rocketchat", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "http://chat.example.com/hooks/a/b"}},
+		"token on a slack channel": {"type": "slack", "enabled": true, "event_types": []string{},
+			"target": map[string]any{"url": "https://hooks.slack.com/services/x", "token": "abc"}},
 		"bot token on a webhook": {"type": "webhook", "enabled": true, "event_types": []string{},
 			"target": map[string]any{"url": "https://hooks.example.com/x", "bot_token": testBotToken}},
 		"plain http webhook": {"type": "webhook", "enabled": true, "event_types": []string{},
@@ -551,4 +571,102 @@ func TestDelivery_Telegram(t *testing.T) {
 	assert.Equal(t, "/bot"+testBotToken+"/sendMessage", got.path, "the message goes to the bot's sendMessage method")
 	assert.Equal(t, "-100123", got.body["chat_id"])
 	assert.Contains(t, got.body["text"], "<code>laptop</code>")
+}
+
+func TestAPI_TokenIsMaskedAndKeptForTheSameServer(t *testing.T) {
+	f := newFixture(t, false)
+	created := f.createChannel(t, map[string]any{
+		"type": "gotify", "enabled": true, "event_types": []string{"user.join"},
+		"target": map[string]any{"url": "https://gotify.example.com", "token": "AsecretToken1"},
+	})
+	id := created["id"].(string)
+	target := created["target"].(map[string]any)
+	assert.Equal(t, "****", target["token"], "the token is hidden")
+	assert.Equal(t, "https://gotify.example.com", target["url"])
+
+	update := func(url string) *httptest.ResponseRecorder {
+		return f.call(t, testAdminID, http.MethodPut, "/channels/"+id, map[string]any{
+			"type": "gotify", "enabled": true, "event_types": []string{"user.join"},
+			"target": map[string]any{"url": url, "token": "****"},
+		})
+	}
+	rec := update("https://gotify.example.com/")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	ch, err := f.module.channels.get(context.Background(), testAccountID, id)
+	require.NoError(t, err)
+	assert.Equal(t, "AsecretToken1", ch.Target.Token, "the masked token keeps the stored one on the same server")
+
+	rec = update("https://attacker.example")
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "the stored token is not sent to a new server")
+}
+
+func TestDelivery_SelfHosted(t *testing.T) {
+	type request struct {
+		path   string
+		header http.Header
+		body   map[string]any
+	}
+	for _, tc := range []struct {
+		typ    string
+		path   string
+		target func(base string) map[string]any
+		check  func(t *testing.T, r request)
+	}{
+		{
+			typ: "ntfy", path: "/",
+			target: func(base string) map[string]any { return map[string]any{"url": base + "/alerts", "token": "tk_abc"} },
+			check: func(t *testing.T, r request) {
+				assert.Equal(t, "Bearer tk_abc", r.header.Get("Authorization"))
+				assert.Equal(t, "alerts", r.body["topic"])
+				assert.Equal(t, "Peer added", r.body["title"])
+				assert.Contains(t, r.body["message"], "Peer: laptop")
+			},
+		},
+		{
+			typ: "gotify", path: "/message",
+			target: func(base string) map[string]any { return map[string]any{"url": base, "token": "Aapp"} },
+			check: func(t *testing.T, r request) {
+				assert.Equal(t, "Aapp", r.header.Get("X-Gotify-Key"))
+				assert.Equal(t, "Peer added", r.body["title"])
+			},
+		},
+		{
+			typ: "mattermost", path: "/hooks/xyz",
+			target: func(base string) map[string]any { return map[string]any{"url": base + "/hooks/xyz"} },
+			check: func(t *testing.T, r request) {
+				assert.Equal(t, "**Peer added**\nPeer: `laptop`", r.body["text"])
+			},
+		},
+		{
+			typ: "rocketchat", path: "/hooks/a/b",
+			target: func(base string) map[string]any { return map[string]any{"url": base + "/hooks/a/b"} },
+			check: func(t *testing.T, r request) {
+				assert.Equal(t, "*Peer added*\nPeer: `laptop`", r.body["text"])
+			},
+		},
+	} {
+		t.Run(tc.typ, func(t *testing.T) {
+			f := newFixture(t, true)
+			got := make(chan request, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				req := request{path: r.URL.Path, header: r.Header.Clone()}
+				_ = json.NewDecoder(r.Body).Decode(&req.body)
+				got <- req
+			}))
+			t.Cleanup(srv.Close)
+
+			f.createChannel(t, map[string]any{
+				"type": tc.typ, "enabled": true, "event_types": []string{"peer.add"}, "target": tc.target(srv.URL),
+			})
+			f.save(t, &activity.Event{Activity: activity.PeerAddedWithSetupKey, TargetID: "peer-1", Meta: map[string]any{"name": "laptop"}})
+
+			select {
+			case r := <-got:
+				assert.Equal(t, tc.path, r.path)
+				tc.check(t, r)
+			case <-time.After(5 * time.Second):
+				t.Fatal("the server was not called")
+			}
+		})
+	}
 }

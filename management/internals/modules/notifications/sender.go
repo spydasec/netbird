@@ -250,3 +250,53 @@ func (n *notification) telegramBody(chatID string) map[string]any {
 func slackEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
+
+// plainText renders a notification for ntfy and Gotify, which show text as is.
+func (n *notification) plainText() string {
+	lines := make([]string, 0)
+	for _, line := range n.details() {
+		lines = append(lines, line[0]+": "+line[1])
+	}
+	if len(lines) == 0 {
+		return n.eventType.Description()
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (n *notification) ntfyBody(topic string) map[string]any {
+	return map[string]any{"topic": topic, "title": n.eventType.Description(), "message": n.plainText()}
+}
+
+func (n *notification) gotifyBody() map[string]any {
+	return map[string]any{"title": n.eventType.Description(), "message": n.plainText(), "priority": 5}
+}
+
+func (n *notification) googleChatBody() map[string]any {
+	card := map[string]any{"header": map[string]any{"title": n.eventType.Description()}}
+	widgets := make([]map[string]any, 0)
+	for _, line := range n.details() {
+		widgets = append(widgets, map[string]any{"decoratedText": map[string]any{
+			"topLabel": line[0], "text": html.EscapeString(line[1]),
+		}})
+	}
+	if len(widgets) > 0 {
+		card["sections"] = []map[string]any{{"widgets": widgets}}
+	}
+	return map[string]any{
+		"text":    n.eventType.Description(),
+		"cardsV2": []map[string]any{{"cardId": "netbird", "card": card}},
+	}
+}
+
+func (n *notification) chatHookBody(bold string) map[string]any {
+	var b strings.Builder
+	b.WriteString(bold + n.eventType.Description() + bold)
+	for _, line := range n.details() {
+		b.WriteString("\n" + line[0] + ": `" + chatCode(line[1]) + "`")
+	}
+	return map[string]any{"text": b.String()}
+}
+
+func chatCode(s string) string {
+	return strings.NewReplacer("`", "'", "\n", " ", "\r", " ", "@", "@\u200b").Replace(s)
+}

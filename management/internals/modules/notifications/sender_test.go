@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -124,4 +125,22 @@ func TestTelegramBody_EscapesAccountValues(t *testing.T) {
 	assert.NotContains(t, text, "<a href", "a peer name cannot inject a link")
 	assert.Contains(t, text, "<code>@admin &lt;a href=&#34;https://evil&#34;&gt;x&lt;/a&gt; #tag</code>",
 		"values are escaped and wrapped in code, so mentions and hashtags stay inert")
+}
+
+func TestGoogleChatBody_EscapesAccountValues(t *testing.T) {
+	n := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": `<a href="https://evil">x</a> <users/all>`}}
+	body := n.googleChatBody()
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "<users/all>", "a peer name cannot mention everyone")
+	assert.NotContains(t, string(raw), "<a href", "a peer name cannot inject a link")
+	card := body["cardsV2"].([]map[string]any)[0]["card"].(map[string]any)
+	assert.Equal(t, "Peer added", card["header"].(map[string]any)["title"])
+}
+
+func TestChatHookBody_KeepsValuesInert(t *testing.T) {
+	n := &notification{eventType: EventPeerAdd, meta: map[string]any{"name": "x` @channel\n**bold**"}}
+	text := n.chatHookBody("**")["text"].(string)
+	assert.Equal(t, "**Peer added**\nPeer: `x' @\u200bchannel **bold**`", text,
+		"the value stays in one code span and the mention is broken")
 }

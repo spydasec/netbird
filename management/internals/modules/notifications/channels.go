@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,12 +23,17 @@ import (
 type ChannelType string
 
 const (
-	ChannelEmail    ChannelType = "email"
-	ChannelWebhook  ChannelType = "webhook"
-	ChannelSlack    ChannelType = "slack"
-	ChannelDiscord  ChannelType = "discord"
-	ChannelTeams    ChannelType = "teams"
-	ChannelTelegram ChannelType = "telegram"
+	ChannelEmail      ChannelType = "email"
+	ChannelWebhook    ChannelType = "webhook"
+	ChannelSlack      ChannelType = "slack"
+	ChannelDiscord    ChannelType = "discord"
+	ChannelTeams      ChannelType = "teams"
+	ChannelTelegram   ChannelType = "telegram"
+	ChannelNtfy       ChannelType = "ntfy"
+	ChannelGotify     ChannelType = "gotify"
+	ChannelGoogleChat ChannelType = "google_chat"
+	ChannelMattermost ChannelType = "mattermost"
+	ChannelRocketChat ChannelType = "rocketchat"
 )
 
 const (
@@ -47,6 +53,8 @@ var (
 	teamsHostSuffixes = []string{".logic.azure.com", ".api.powerplatform.com", ".logic.azure.us", ".api.powerplatform.us"}
 	telegramToken     = regexp.MustCompile(`^[0-9]{5,15}:[A-Za-z0-9_-]{30,64}$`)
 	telegramChat      = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$`)
+	ntfyTopic         = regexp.MustCompile(`^[-_A-Za-z0-9]{1,64}$`)
+	appToken          = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{1,256}$`)
 )
 
 var reservedHeaders = []string{"host", "content-length", "content-type", "transfer-encoding", "connection"}
@@ -57,6 +65,7 @@ type Target struct {
 	Headers  map[string]string `json:"headers,omitempty"`
 	BotToken string            `json:"bot_token,omitempty"`
 	ChatID   string            `json:"chat_id,omitempty"`
+	Token    string            `json:"token,omitempty"`
 }
 
 type Channel struct {
@@ -226,7 +235,8 @@ func invalidf(format string, args ...any) error {
 // validate checks a channel before it is stored.
 func (c *Channel) validate(opts validateOptions) error {
 	switch c.Type {
-	case ChannelEmail, ChannelWebhook, ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram:
+	case ChannelEmail, ChannelWebhook, ChannelSlack, ChannelDiscord, ChannelTeams, ChannelTelegram,
+		ChannelNtfy, ChannelGotify, ChannelGoogleChat, ChannelMattermost, ChannelRocketChat:
 	default:
 		return invalidf("unknown channel type %q", c.Type)
 	}
@@ -242,6 +252,9 @@ func (c *Channel) validate(opts validateOptions) error {
 	if c.Type != ChannelTelegram && (c.Target.BotToken != "" || c.Target.ChatID != "") {
 		return invalidf("only a Telegram channel takes a bot token and chat ID")
 	}
+	if c.Type != ChannelNtfy && c.Type != ChannelGotify && c.Target.Token != "" {
+		return invalidf("only ntfy and Gotify channels take a token")
+	}
 	switch c.Type {
 	case ChannelEmail:
 		if c.Enabled && !opts.emailAvailable {
@@ -256,6 +269,16 @@ func (c *Channel) validate(opts validateOptions) error {
 		return validateTeams(c.Target)
 	case ChannelTelegram:
 		return validateTelegram(c.Target)
+	case ChannelNtfy:
+		return validateNtfy(c.Target, opts.allowPrivate)
+	case ChannelGotify:
+		return validateGotify(c.Target, opts.allowPrivate)
+	case ChannelGoogleChat:
+		return validateGoogleChat(c.Target)
+	case ChannelMattermost:
+		return validateChatHook(c.Target, opts.allowPrivate, "Mattermost")
+	case ChannelRocketChat:
+		return validateChatHook(c.Target, opts.allowPrivate, "Rocket.Chat")
 	default:
 		return validateWebhook(c.Target, opts.allowPrivate)
 	}
@@ -340,6 +363,89 @@ func validateDiscord(t *Target) error {
 	return nil
 }
 
+func validateNtfy(t *Target, allowPrivate bool) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("an ntfy channel takes only a topic URL and a token")
+	}
+	u, err := parseSelfHostedURL(t.URL, allowPrivate)
+	if err != nil {
+		return err
+	}
+	if _, topic := ntfyEndpoint(u); !ntfyTopic.MatchString(topic) {
+		return invalidf("an ntfy channel needs a topic URL such as https://ntfy.sh/my-topic")
+	}
+	if t.Token != "" && !appToken.MatchString(t.Token) {
+		return invalidf("invalid ntfy access token")
+	}
+	return nil
+}
+
+// ntfyEndpoint splits a topic URL into the server URL and the topic.
+func ntfyEndpoint(u *url.URL) (string, string) {
+	dir, topic := path.Split(u.Path)
+	base := *u
+	base.Path, base.RawPath = dir, ""
+	return base.String(), topic
+}
+
+func validateGotify(t *Target, allowPrivate bool) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("a Gotify channel takes only a server URL and an application token")
+	}
+	if _, err := parseSelfHostedURL(t.URL, allowPrivate); err != nil {
+		return err
+	}
+	if !appToken.MatchString(t.Token) {
+		return invalidf("a Gotify channel needs an application token")
+	}
+	return nil
+}
+
+func validateGoogleChat(t *Target) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("a Google Chat channel takes only a webhook URL")
+	}
+	u, err := parseTargetURL(t.URL)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" || strings.ToLower(u.Hostname()) != "chat.googleapis.com" || u.Port() != "" ||
+		!strings.HasPrefix(u.Path, "/v1/spaces/") || !strings.HasSuffix(u.Path, "/messages") {
+		return invalidf("a Google Chat channel must use a space webhook URL (https://chat.googleapis.com/v1/spaces/...)")
+	}
+	return nil
+}
+
+// validateChatHook checks a Mattermost or Rocket.Chat incoming webhook URL.
+func validateChatHook(t *Target, allowPrivate bool, name string) error {
+	if len(t.Emails) > 0 || len(t.Headers) > 0 {
+		return invalidf("a %s channel takes only a webhook URL", name)
+	}
+	u, err := parseSelfHostedURL(t.URL, allowPrivate)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(u.Path, "/hooks/") {
+		return invalidf("a %s channel must use an incoming webhook URL (https://chat.example.com/hooks/...)", name)
+	}
+	return nil
+}
+
+// parseSelfHostedURL applies the generic webhook's rules to a server the admin runs.
+func parseSelfHostedURL(raw string, allowPrivate bool) (*url.URL, error) {
+	u, err := parseTargetURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	if u.Scheme != "https" && !(allowPrivate && u.Scheme == "http") {
+		return nil, invalidf("the URL must use https")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return nil, invalidf("the URL must not have a query or fragment")
+	}
+	return u, nil
+}
+
 func validateWebhook(t *Target, allowPrivate bool) error {
 	if len(t.Emails) > 0 {
 		return invalidf("a webhook channel takes a URL and headers")
@@ -405,6 +511,9 @@ func (c *Channel) maskedTarget() *Target {
 	}
 	out := &Target{Emails: slices.Clone(c.Target.Emails), URL: maskURL(c.Target.URL),
 		BotToken: maskBotToken(c.Target.BotToken), ChatID: c.Target.ChatID}
+	if c.Target.Token != "" {
+		out.Token = masked
+	}
 	if len(c.Target.Headers) > 0 {
 		out.Headers = make(map[string]string, len(c.Target.Headers))
 		for k, v := range c.Target.Headers {
@@ -459,6 +568,9 @@ func (t *Target) mergeMasked(stored *Target) {
 	if !sameDestination(t.URL, stored.URL) {
 		return
 	}
+	if t.Token == masked {
+		t.Token = stored.Token
+	}
 	for k, v := range t.Headers {
 		if !strings.Contains(v, masked) {
 			continue
@@ -476,7 +588,7 @@ func sameDestination(a, b string) bool {
 }
 
 func (t *Target) hasMasked() bool {
-	if strings.Contains(t.URL, masked) {
+	if strings.Contains(t.URL, masked) || t.Token == masked {
 		return true
 	}
 	for _, v := range t.Headers {

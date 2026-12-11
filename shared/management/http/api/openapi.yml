@@ -5007,6 +5007,11 @@ components:
         - discord
         - teams
         - telegram
+        - ntfy
+        - gotify
+        - google_chat
+        - mattermost
+        - rocketchat
       example: "email"
     NotificationEventType:
       type: string
@@ -5102,6 +5107,75 @@ components:
       required:
         - bot_token
         - chat_id
+    NtfyTarget:
+      type: object
+      description: Target configuration for ntfy notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The topic URL on ntfy.sh or a self-hosted server. It is a secret; in GET responses the topic is masked.
+          example: "https://ntfy.sh/netbird-alerts"
+        token:
+          type: string
+          description: |
+            Optional access token for a protected topic. It is write-only; in GET responses it is masked.
+          example: "tk_XXXX"
+      required:
+        - url
+    GotifyTarget:
+      type: object
+      description: Target configuration for Gotify notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The Gotify server URL.
+          example: "https://gotify.example.com"
+        token:
+          type: string
+          description: The application token. It is write-only; in GET responses it is masked.
+          example: "AXXXX"
+      required:
+        - url
+        - token
+    GoogleChatTarget:
+      type: object
+      description: Target configuration for Google Chat notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Google Chat space webhook URL. It is a secret; in GET responses its path and query are masked.
+          example: "https://chat.googleapis.com/v1/spaces/XXXX/messages?key=XXXX&token=XXXX"
+      required:
+        - url
+    MattermostTarget:
+      type: object
+      description: Target configuration for Mattermost notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Mattermost incoming webhook URL. It is a secret; in GET responses its path is masked.
+          example: "https://chat.example.com/hooks/XXXX"
+      required:
+        - url
+    RocketChatTarget:
+      type: object
+      description: Target configuration for Rocket.Chat notification channels.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The Rocket.Chat incoming webhook URL. It is a secret; in GET responses its path is masked.
+          example: "https://chat.example.com/hooks/XXXX/XXXX"
+      required:
+        - url
     NotificationChannelRequest:
       type: object
       description: Request body for creating or updating a notification channel.
@@ -5117,6 +5191,11 @@ components:
             - `discord`: requires a `DiscordTarget` object
             - `teams`: requires a `TeamsTarget` object
             - `telegram`: requires a `TelegramTarget` object
+            - `ntfy`: requires a `NtfyTarget` object
+            - `gotify`: requires a `GotifyTarget` object
+            - `google_chat`: requires a `GoogleChatTarget` object
+            - `mattermost`: requires a `MattermostTarget` object
+            - `rocketchat`: requires a `RocketChatTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
@@ -5124,6 +5203,11 @@ components:
             - $ref: '#/components/schemas/DiscordTarget'
             - $ref: '#/components/schemas/TeamsTarget'
             - $ref: '#/components/schemas/TelegramTarget'
+            - $ref: '#/components/schemas/NtfyTarget'
+            - $ref: '#/components/schemas/GotifyTarget'
+            - $ref: '#/components/schemas/GoogleChatTarget'
+            - $ref: '#/components/schemas/MattermostTarget'
+            - $ref: '#/components/schemas/RocketChatTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.
@@ -5158,6 +5242,11 @@ components:
             - `discord`: a `DiscordTarget` object
             - `teams`: a `TeamsTarget` object
             - `telegram`: a `TelegramTarget` object
+            - `ntfy`: a `NtfyTarget` object
+            - `gotify`: a `GotifyTarget` object
+            - `google_chat`: a `GoogleChatTarget` object
+            - `mattermost`: a `MattermostTarget` object
+            - `rocketchat`: a `RocketChatTarget` object
           oneOf:
             - $ref: '#/components/schemas/EmailTarget'
             - $ref: '#/components/schemas/WebhookTarget'
@@ -5165,6 +5254,11 @@ components:
             - $ref: '#/components/schemas/DiscordTarget'
             - $ref: '#/components/schemas/TeamsTarget'
             - $ref: '#/components/schemas/TelegramTarget'
+            - $ref: '#/components/schemas/NtfyTarget'
+            - $ref: '#/components/schemas/GotifyTarget'
+            - $ref: '#/components/schemas/GoogleChatTarget'
+            - $ref: '#/components/schemas/MattermostTarget'
+            - $ref: '#/components/schemas/RocketChatTarget'
         event_types:
           type: array
           description: List of activity event type codes this channel subscribes to.

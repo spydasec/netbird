@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -166,6 +167,25 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 		return postJSON(ctx, m.http, t.URL, nil, d.n.teamsBody())
 	case ChannelTelegram:
 		return postJSON(ctx, m.http, telegramAPI+"/bot"+t.BotToken+"/sendMessage", nil, d.n.telegramBody(t.ChatID))
+	case ChannelNtfy:
+		return m.deliverNtfy(ctx, t, d.n)
+	case ChannelGotify:
+		if err := m.checkScheme(t.URL); err != nil {
+			return err
+		}
+		return postJSON(ctx, m.http, strings.TrimSuffix(t.URL, "/")+"/message",
+			map[string]string{"X-Gotify-Key": t.Token}, d.n.gotifyBody())
+	case ChannelGoogleChat:
+		return postJSON(ctx, m.http, t.URL, nil, d.n.googleChatBody())
+	case ChannelMattermost, ChannelRocketChat:
+		if err := m.checkScheme(t.URL); err != nil {
+			return err
+		}
+		bold := "**"
+		if d.channel.Type == ChannelRocketChat {
+			bold = "*"
+		}
+		return postJSON(ctx, m.http, t.URL, nil, d.n.chatHookBody(bold))
 	case ChannelEmail:
 		if m.mailer == nil {
 			return permanentError{errors.New("no SMTP server is configured")}
@@ -174,4 +194,28 @@ func (m *Module) deliver(ctx context.Context, d *delivery) error {
 	default:
 		return permanentError{fmt.Errorf("unknown channel type %q", d.channel.Type)}
 	}
+}
+
+// checkScheme repeats the https rule at send time, in case the server's setting changed.
+func (m *Module) checkScheme(raw string) error {
+	if !m.allowPrivate && !strings.HasPrefix(raw, "https://") {
+		return permanentError{errors.New("URL must use https")}
+	}
+	return nil
+}
+
+func (m *Module) deliverNtfy(ctx context.Context, t *Target, n *notification) error {
+	if err := m.checkScheme(t.URL); err != nil {
+		return err
+	}
+	u, err := url.Parse(t.URL)
+	if err != nil {
+		return permanentError{fmt.Errorf("parse ntfy URL: %w", err)}
+	}
+	base, topic := ntfyEndpoint(u)
+	var headers map[string]string
+	if t.Token != "" {
+		headers = map[string]string{"Authorization": "Bearer " + t.Token}
+	}
+	return postJSON(ctx, m.http, base, headers, n.ntfyBody(topic))
 }

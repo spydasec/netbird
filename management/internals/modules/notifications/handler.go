@@ -241,6 +241,20 @@ func toResponse(c *Channel) api.NotificationChannelResponse {
 		err = target.FromTeamsTarget(api.TeamsTarget{Url: t.URL})
 	case ChannelTelegram:
 		err = target.FromTelegramTarget(api.TelegramTarget{BotToken: t.BotToken, ChatId: t.ChatID})
+	case ChannelNtfy:
+		n := api.NtfyTarget{Url: t.URL}
+		if t.Token != "" {
+			n.Token = &t.Token
+		}
+		err = target.FromNtfyTarget(n)
+	case ChannelGotify:
+		err = target.FromGotifyTarget(api.GotifyTarget{Url: t.URL, Token: t.Token})
+	case ChannelGoogleChat:
+		err = target.FromGoogleChatTarget(api.GoogleChatTarget{Url: t.URL})
+	case ChannelMattermost:
+		err = target.FromMattermostTarget(api.MattermostTarget{Url: t.URL})
+	case ChannelRocketChat:
+		err = target.FromRocketChatTarget(api.RocketChatTarget{Url: t.URL})
 	default:
 		w := api.WebhookTarget{Url: t.URL}
 		if len(t.Headers) > 0 {

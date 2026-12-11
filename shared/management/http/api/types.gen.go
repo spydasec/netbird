@@ -829,12 +829,17 @@ func (e NetworkResourceType) Valid() bool {
 
 // Defines values for NotificationChannelType.
 const (
-	NotificationChannelTypeDiscord  NotificationChannelType = "discord"
-	NotificationChannelTypeEmail    NotificationChannelType = "email"
-	NotificationChannelTypeSlack    NotificationChannelType = "slack"
-	NotificationChannelTypeTeams    NotificationChannelType = "teams"
-	NotificationChannelTypeTelegram NotificationChannelType = "telegram"
-	NotificationChannelTypeWebhook  NotificationChannelType = "webhook"
+	NotificationChannelTypeDiscord    NotificationChannelType = "discord"
+	NotificationChannelTypeEmail      NotificationChannelType = "email"
+	NotificationChannelTypeGoogleChat NotificationChannelType = "google_chat"
+	NotificationChannelTypeGotify     NotificationChannelType = "gotify"
+	NotificationChannelTypeMattermost NotificationChannelType = "mattermost"
+	NotificationChannelTypeNtfy       NotificationChannelType = "ntfy"
+	NotificationChannelTypeRocketchat NotificationChannelType = "rocketchat"
+	NotificationChannelTypeSlack      NotificationChannelType = "slack"
+	NotificationChannelTypeTeams      NotificationChannelType = "teams"
+	NotificationChannelTypeTelegram   NotificationChannelType = "telegram"
+	NotificationChannelTypeWebhook    NotificationChannelType = "webhook"
 )
 
 // Valid indicates whether the value is a known member of the NotificationChannelType enum.
@@ -843,6 +848,16 @@ func (e NotificationChannelType) Valid() bool {
 	case NotificationChannelTypeDiscord:
 		return true
 	case NotificationChannelTypeEmail:
+		return true
+	case NotificationChannelTypeGoogleChat:
+		return true
+	case NotificationChannelTypeGotify:
+		return true
+	case NotificationChannelTypeMattermost:
+		return true
+	case NotificationChannelTypeNtfy:
+		return true
+	case NotificationChannelTypeRocketchat:
 		return true
 	case NotificationChannelTypeSlack:
 		return true
@@ -3718,6 +3733,12 @@ type GeoLocationCheckAction string
 // GetTenantsResponse defines model for GetTenantsResponse.
 type GetTenantsResponse = []TenantResponse
 
+// GoogleChatTarget Target configuration for Google Chat notification channels.
+type GoogleChatTarget struct {
+	// Url The Google Chat space webhook URL. It is a secret; in GET responses its path and query are masked.
+	Url string `json:"url"`
+}
+
 // GoogleIntegration defines model for GoogleIntegration.
 type GoogleIntegration struct {
 	// ConnectorId DEX connector ID for embedded IDP setups
@@ -3743,6 +3764,15 @@ type GoogleIntegration struct {
 
 	// UserGroupPrefixes List of start_with string patterns for groups which users to sync
 	UserGroupPrefixes []string `json:"user_group_prefixes"`
+}
+
+// GotifyTarget Target configuration for Gotify notification channels.
+type GotifyTarget struct {
+	// Token The application token. It is write-only; in GET responses it is masked.
+	Token string `json:"token"`
+
+	// Url The Gotify server URL.
+	Url string `json:"url"`
 }
 
 // Group defines model for Group.
@@ -4004,6 +4034,12 @@ type Location struct {
 
 	// CountryCode 2-letter ISO 3166-1 alpha-2 code that represents the country
 	CountryCode CountryCode `json:"country_code"`
+}
+
+// MattermostTarget Target configuration for Mattermost notification channels.
+type MattermostTarget struct {
+	// Url The Mattermost incoming webhook URL. It is a secret; in GET responses its path is masked.
+	Url string `json:"url"`
 }
 
 // MinKernelVersionCheck Posture check with the kernel version
@@ -4388,6 +4424,11 @@ type NotificationChannelRequest struct {
 	// - `discord`: requires a `DiscordTarget` object
 	// - `teams`: requires a `TeamsTarget` object
 	// - `telegram`: requires a `TelegramTarget` object
+	// - `ntfy`: requires a `NtfyTarget` object
+	// - `gotify`: requires a `GotifyTarget` object
+	// - `google_chat`: requires a `GoogleChatTarget` object
+	// - `mattermost`: requires a `MattermostTarget` object
+	// - `rocketchat`: requires a `RocketChatTarget` object
 	Target *NotificationChannelRequest_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4401,6 +4442,11 @@ type NotificationChannelRequest struct {
 // - `discord`: requires a `DiscordTarget` object
 // - `teams`: requires a `TeamsTarget` object
 // - `telegram`: requires a `TelegramTarget` object
+// - `ntfy`: requires a `NtfyTarget` object
+// - `gotify`: requires a `GotifyTarget` object
+// - `google_chat`: requires a `GoogleChatTarget` object
+// - `mattermost`: requires a `MattermostTarget` object
+// - `rocketchat`: requires a `RocketChatTarget` object
 type NotificationChannelRequest_Target struct {
 	union json.RawMessage
 }
@@ -4423,6 +4469,11 @@ type NotificationChannelResponse struct {
 	// - `discord`: a `DiscordTarget` object
 	// - `teams`: a `TeamsTarget` object
 	// - `telegram`: a `TelegramTarget` object
+	// - `ntfy`: a `NtfyTarget` object
+	// - `gotify`: a `GotifyTarget` object
+	// - `google_chat`: a `GoogleChatTarget` object
+	// - `mattermost`: a `MattermostTarget` object
+	// - `rocketchat`: a `RocketChatTarget` object
 	Target *NotificationChannelResponse_Target `json:"target,omitempty"`
 
 	// Type The type of notification channel.
@@ -4436,6 +4487,11 @@ type NotificationChannelResponse struct {
 // - `discord`: a `DiscordTarget` object
 // - `teams`: a `TeamsTarget` object
 // - `telegram`: a `TelegramTarget` object
+// - `ntfy`: a `NtfyTarget` object
+// - `gotify`: a `GotifyTarget` object
+// - `google_chat`: a `GoogleChatTarget` object
+// - `mattermost`: a `MattermostTarget` object
+// - `rocketchat`: a `RocketChatTarget` object
 type NotificationChannelResponse_Target struct {
 	union json.RawMessage
 }
@@ -4449,6 +4505,15 @@ type NotificationEventType = string
 
 // NotificationTypeEntry A map of event type codes to their human-readable descriptions.
 type NotificationTypeEntry map[string]string
+
+// NtfyTarget Target configuration for ntfy notification channels.
+type NtfyTarget struct {
+	// Token Optional access token for a protected topic. It is write-only; in GET responses it is masked.
+	Token *string `json:"token,omitempty"`
+
+	// Url The topic URL on ntfy.sh or a self-hosted server. It is a secret; in GET responses the topic is masked.
+	Url string `json:"url"`
+}
 
 // OSVersionCheck Posture check for the version of operating system
 type OSVersionCheck struct {
@@ -5343,6 +5408,12 @@ type ReverseProxyDomainRequest struct {
 
 // ReverseProxyDomainType Type of Reverse Proxy Domain
 type ReverseProxyDomainType string
+
+// RocketChatTarget Target configuration for Rocket.Chat notification channels.
+type RocketChatTarget struct {
+	// Url The Rocket.Chat incoming webhook URL. It is a secret; in GET responses its path is masked.
+	Url string `json:"url"`
+}
 
 // Route defines model for Route.
 type Route struct {
@@ -7180,6 +7251,136 @@ func (t *NotificationChannelRequest_Target) MergeTelegramTarget(v TelegramTarget
 	return err
 }
 
+// AsNtfyTarget returns the union data inside the NotificationChannelRequest_Target as a NtfyTarget
+func (t NotificationChannelRequest_Target) AsNtfyTarget() (NtfyTarget, error) {
+	var body NtfyTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromNtfyTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided NtfyTarget
+func (t *NotificationChannelRequest_Target) FromNtfyTarget(v NtfyTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeNtfyTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided NtfyTarget
+func (t *NotificationChannelRequest_Target) MergeNtfyTarget(v NtfyTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGotifyTarget returns the union data inside the NotificationChannelRequest_Target as a GotifyTarget
+func (t NotificationChannelRequest_Target) AsGotifyTarget() (GotifyTarget, error) {
+	var body GotifyTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGotifyTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided GotifyTarget
+func (t *NotificationChannelRequest_Target) FromGotifyTarget(v GotifyTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGotifyTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided GotifyTarget
+func (t *NotificationChannelRequest_Target) MergeGotifyTarget(v GotifyTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGoogleChatTarget returns the union data inside the NotificationChannelRequest_Target as a GoogleChatTarget
+func (t NotificationChannelRequest_Target) AsGoogleChatTarget() (GoogleChatTarget, error) {
+	var body GoogleChatTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGoogleChatTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided GoogleChatTarget
+func (t *NotificationChannelRequest_Target) FromGoogleChatTarget(v GoogleChatTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGoogleChatTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided GoogleChatTarget
+func (t *NotificationChannelRequest_Target) MergeGoogleChatTarget(v GoogleChatTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsMattermostTarget returns the union data inside the NotificationChannelRequest_Target as a MattermostTarget
+func (t NotificationChannelRequest_Target) AsMattermostTarget() (MattermostTarget, error) {
+	var body MattermostTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMattermostTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided MattermostTarget
+func (t *NotificationChannelRequest_Target) FromMattermostTarget(v MattermostTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMattermostTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided MattermostTarget
+func (t *NotificationChannelRequest_Target) MergeMattermostTarget(v MattermostTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRocketChatTarget returns the union data inside the NotificationChannelRequest_Target as a RocketChatTarget
+func (t NotificationChannelRequest_Target) AsRocketChatTarget() (RocketChatTarget, error) {
+	var body RocketChatTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRocketChatTarget overwrites any union data inside the NotificationChannelRequest_Target as the provided RocketChatTarget
+func (t *NotificationChannelRequest_Target) FromRocketChatTarget(v RocketChatTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRocketChatTarget performs a merge with any union data inside the NotificationChannelRequest_Target, using the provided RocketChatTarget
+func (t *NotificationChannelRequest_Target) MergeRocketChatTarget(v RocketChatTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t NotificationChannelRequest_Target) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -7336,6 +7537,136 @@ func (t *NotificationChannelResponse_Target) FromTelegramTarget(v TelegramTarget
 
 // MergeTelegramTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided TelegramTarget
 func (t *NotificationChannelResponse_Target) MergeTelegramTarget(v TelegramTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsNtfyTarget returns the union data inside the NotificationChannelResponse_Target as a NtfyTarget
+func (t NotificationChannelResponse_Target) AsNtfyTarget() (NtfyTarget, error) {
+	var body NtfyTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromNtfyTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided NtfyTarget
+func (t *NotificationChannelResponse_Target) FromNtfyTarget(v NtfyTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeNtfyTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided NtfyTarget
+func (t *NotificationChannelResponse_Target) MergeNtfyTarget(v NtfyTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGotifyTarget returns the union data inside the NotificationChannelResponse_Target as a GotifyTarget
+func (t NotificationChannelResponse_Target) AsGotifyTarget() (GotifyTarget, error) {
+	var body GotifyTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGotifyTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided GotifyTarget
+func (t *NotificationChannelResponse_Target) FromGotifyTarget(v GotifyTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGotifyTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided GotifyTarget
+func (t *NotificationChannelResponse_Target) MergeGotifyTarget(v GotifyTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGoogleChatTarget returns the union data inside the NotificationChannelResponse_Target as a GoogleChatTarget
+func (t NotificationChannelResponse_Target) AsGoogleChatTarget() (GoogleChatTarget, error) {
+	var body GoogleChatTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGoogleChatTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided GoogleChatTarget
+func (t *NotificationChannelResponse_Target) FromGoogleChatTarget(v GoogleChatTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGoogleChatTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided GoogleChatTarget
+func (t *NotificationChannelResponse_Target) MergeGoogleChatTarget(v GoogleChatTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsMattermostTarget returns the union data inside the NotificationChannelResponse_Target as a MattermostTarget
+func (t NotificationChannelResponse_Target) AsMattermostTarget() (MattermostTarget, error) {
+	var body MattermostTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMattermostTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided MattermostTarget
+func (t *NotificationChannelResponse_Target) FromMattermostTarget(v MattermostTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMattermostTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided MattermostTarget
+func (t *NotificationChannelResponse_Target) MergeMattermostTarget(v MattermostTarget) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRocketChatTarget returns the union data inside the NotificationChannelResponse_Target as a RocketChatTarget
+func (t NotificationChannelResponse_Target) AsRocketChatTarget() (RocketChatTarget, error) {
+	var body RocketChatTarget
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRocketChatTarget overwrites any union data inside the NotificationChannelResponse_Target as the provided RocketChatTarget
+func (t *NotificationChannelResponse_Target) FromRocketChatTarget(v RocketChatTarget) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRocketChatTarget performs a merge with any union data inside the NotificationChannelResponse_Target, using the provided RocketChatTarget
+func (t *NotificationChannelResponse_Target) MergeRocketChatTarget(v RocketChatTarget) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
