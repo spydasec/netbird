@@ -135,6 +135,14 @@ jobs:
       - name: Fill the RPM ISA provide version
         # Upstream's script reads the version from GITHUB_REF; a dry run has no tag.
         run: GITHUB_REF="refs/tags/$RELEASE_TAG" bash release_files/rpm-provides.sh
+      - name: Build the SELinux policy module
+        # Mirrors upstream's release.yml: the netbird-selinux RPM packages this file.
+        run: |
+          docker run --rm -v "$PWD/release_files/selinux:/src" almalinux:9 bash -c '
+            dnf install -y -q selinux-policy-devel make bzip2 &&
+            /src/build.sh /src
+          '
+          test -s release_files/selinux/netbird.pp.bz2
       - name: Generate the fork's release scripts
         # install-client.sh and the install-*.sh service scripts, pointing at
         # this release's images (RELEASE_TAG) and the newest fork dashboard
