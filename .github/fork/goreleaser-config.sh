@@ -40,7 +40,7 @@ out=${2:-.goreleaser.fork.yaml}
 : "${DOCKERHUB_NAMESPACE:?set DOCKERHUB_NAMESPACE, e.g. spydasec}"
 : "${GHCR_NAMESPACE:?set GHCR_NAMESPACE, e.g. spydasec}"
 : "${FORK_RELEASE_FILES:?set FORK_RELEASE_FILES to the directory release-scripts.py wrote}"
-for f in install-client.sh install-server.sh install-relay.sh install-signal.sh install-proxy.sh version; do
+for f in install-client.sh install-server.sh install-relay.sh install-signal.sh install-proxy.sh install-standby.sh version; do
   [[ -f "$FORK_RELEASE_FILES/$f" ]] || { echo "error: $FORK_RELEASE_FILES/$f is missing" >&2; exit 1; }
 done
 GITHUB_OWNER=${GITHUB_OWNER:-$GHCR_NAMESPACE}
@@ -98,6 +98,8 @@ yq '
     "Desktop app (`netbird-ui-*`): Linux packages and archives (GTK4, or `netbird-ui-gtk3` for distros without WebKitGTK 6.0), Windows and macOS archives. They are not code-signed, so Windows SmartScreen and macOS Gatekeeper ask before running them.\n\n" +
     "Self-hosted server (Docker; asks about PostgreSQL, the reverse proxy and CrowdSec):\n\n" +
     "```sh\ncurl -fsSL " + $dl + "/install-server.sh | bash\n```\n\n" +
+    "Standby server for failover: run it in the install directory of the server, then `netbird-standby promote` on the standby when the server fails:\n\n" +
+    "```sh\ncurl -fsSL " + $dl + "/install-standby.sh | sudo bash -s -- setup\n```\n\n" +
     "Standalone services (Docker), each on its own host:\n\n" +
     "```sh\n" +
     "curl -fsSL " + $dl + "/install-relay.sh | bash\n" +
