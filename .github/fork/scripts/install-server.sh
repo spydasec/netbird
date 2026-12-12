@@ -5,7 +5,9 @@
 # and the dashboard behind Caddy, which obtains Let's Encrypt certificates.
 #
 # Optional, asked during install (or set with the variables below):
-#   PostgreSQL     database for the server instead of SQLite
+#   PostgreSQL     database for the server instead of SQLite: run in Docker
+#                  Compose (default), or an external server such as RDS given
+#                  as NETBIRD_POSTGRES_DSN
 #   Reverse proxy  publishes services on *.<proxy domain> (default: the NetBird
 #                  domain); needs a wildcard DNS record
 #   CrowdSec       blocks malicious IPs at Caddy and the reverse proxy, and can
@@ -29,13 +31,14 @@
 #   curl -fsSL https://github.com/@@GITHUB_OWNER@@/netbird/releases/latest/download/install-server.sh | \
 #     NETBIRD_DOMAIN=netbird.example.com \
 #     NETBIRD_ENABLE_POSTGRES=true \
+#     NETBIRD_POSTGRES_DSN='host=db.example.com user=netbird password=... dbname=netbird sslmode=require' \
 #     NETBIRD_ENABLE_PROXY=true \
 #     NETBIRD_PROXY_DOMAIN=apps.example.com \
 #     NETBIRD_ENABLE_CROWDSEC=true \
 #     NETBIRD_ALLOWED_COUNTRIES=US,CA \
 #     NETBIRD_ENABLE_MCP=true \
 #     NETBIRD_MCP_TOOLS=read-only \
-#     NETBIRD_AGENT_NETWORK=enabled \
+#     NETBIRD_AGENT_NETWORK=on \
 #     bash
 #
 # Browser client: the dashboard's browser SSH and RDP run the NetBird client
@@ -53,7 +56,7 @@
 # (every tool, including create, update and delete), or a comma-separated
 # list such as list_peers,get_peer.
 #
-# Agent Network: NETBIRD_AGENT_NETWORK is off (default), enabled (the regular
+# Agent Network: NETBIRD_AGENT_NETWORK is off (default), on (the regular
 # dashboard plus an Agent Network menu, marked Beta), or only (the dashboard
 # shows Agent Network alone; networks, DNS, the reverse proxy and activity are
 # hidden). It is a dashboard setting (dashboard.env); the reverse proxy already
@@ -151,7 +154,22 @@ read_secret() {
   fi
   tty_available || die "$env_name is required in non-interactive mode."
   printf "%s: " "$prompt" >/dev/tty
-  read -rs value </dev/tty
+  local char
+  while IFS= read -rsN1 char </dev/tty; do
+    case "$char" in
+    $'\n' | $'\r') break ;;
+    $'\x7f' | $'\b')
+      if [[ -n "$value" ]]; then
+        value="${value%?}"
+        printf '\b \b' >/dev/tty
+      fi
+      ;;
+    *)
+      value+="$char"
+      printf '*' >/dev/tty
+      ;;
+    esac
+  done
   printf '\n' >/dev/tty
   printf '%s' "$value"
 }
@@ -301,26 +319,68 @@ normalize_countries() {
   printf '%s' "${out[*]}"
 }
 
+# configure_postgres sets LOCAL_POSTGRES (PostgreSQL runs in the stack) and
+# POSTGRES_DSN (an external server's connection string).
+configure_postgres() {
+  LOCAL_POSTGRES=false
+  POSTGRES_DSN=""
+  if [[ "$ENABLE_POSTGRES" != "true" ]]; then
+    [[ -z "${NETBIRD_POSTGRES_DSN:-}" ]] || die "NETBIRD_POSTGRES_DSN requires NETBIRD_ENABLE_POSTGRES=true."
+    return
+  fi
+  local external=false
+  if [[ -n "${NETBIRD_POSTGRES_DSN:-}" ]]; then
+    external=true
+  else
+    external="$(read_yes_no NETBIRD_EXTERNAL_POSTGRES \
+      "Use an external PostgreSQL server (for example RDS) instead of running it in Docker Compose?" false)"
+  fi
+  if [[ "$external" != "true" ]]; then
+    LOCAL_POSTGRES=true
+    return
+  fi
+  POSTGRES_DSN="$(read_secret NETBIRD_POSTGRES_DSN \
+    "PostgreSQL connection string (host=... port=5432 user=... password=... dbname=... sslmode=require, or postgres://...)")"
+  [[ -n "$POSTGRES_DSN" ]] || die "A PostgreSQL connection string is required."
+  [[ "$POSTGRES_DSN" != *$'\n'* ]] || die "The PostgreSQL connection string must be on one line."
+  check_postgres_dsn
+}
+
+# check_postgres_dsn logs in with the connection string, so a typo or a closed
+# firewall shows up now rather than as a server that never starts.
+check_postgres_dsn() {
+  log "Checking the connection to PostgreSQL..."
+  local err
+  # The DSN holds a password: passed in the environment, not on the command line.
+  if ! err="$(NB_DSN="$POSTGRES_DSN" docker run --rm --network host -e NB_DSN "$POSTGRES_IMAGE" \
+    sh -c 'psql "$NB_DSN" -tAc "select 1"' 2>&1 >/dev/null)"; then
+    echo "$err" >&2
+    die "Could not connect to PostgreSQL. Check the connection string, and that this server may reach the database (firewall or security group)."
+  fi
+  echo "PostgreSQL is reachable."
+}
+
 configure() {
   DOMAIN="$(read_value NETBIRD_DOMAIN "NetBird domain (for example netbird.example.com)")"
   validate_domain "$DOMAIN"
 
   ENABLE_POSTGRES="$(read_yes_no NETBIRD_ENABLE_POSTGRES "Use PostgreSQL instead of SQLite?" true)"
+  configure_postgres
   ENABLE_PROXY="$(read_yes_no NETBIRD_ENABLE_PROXY "Enable the reverse proxy?" true)"
   PROXY_DOMAIN=""
   [[ "$ENABLE_PROXY" == "true" ]] && configure_proxy_domain
   AGENT_NETWORK=off
   if [[ "$ENABLE_PROXY" == "true" ]]; then
     AGENT_NETWORK="$(read_value NETBIRD_AGENT_NETWORK \
-      "Agent Network in the dashboard: off, enabled (alongside the regular pages), or only" off)"
+      "Agent Network in the dashboard: off, on (alongside the regular pages), or only" off)"
   elif [[ -n "${NETBIRD_AGENT_NETWORK:-}" ]]; then
     AGENT_NETWORK="$NETBIRD_AGENT_NETWORK"
   fi
   case "${AGENT_NETWORK,,}" in
     off | n | no | false | 0) AGENT_NETWORK=off ;;
-    enabled | on | y | yes | true | 1) AGENT_NETWORK=enabled ;;
+    on | enabled | y | yes | true | 1) AGENT_NETWORK=on ;;
     only) AGENT_NETWORK=only ;;
-    *) die "NETBIRD_AGENT_NETWORK must be off, enabled or only, got: ${AGENT_NETWORK}" ;;
+    *) die "NETBIRD_AGENT_NETWORK must be off, on or only, got: ${AGENT_NETWORK}" ;;
   esac
   [[ "$AGENT_NETWORK" == "off" || "$ENABLE_PROXY" == "true" ]] ||
     die "Agent Network requires the reverse proxy (NETBIRD_ENABLE_PROXY=true)."
@@ -445,17 +505,22 @@ download_wasm() {
 render_config_yaml() {
   local store
   if [[ "$ENABLE_POSTGRES" == "true" ]]; then
-    local dsn="host=postgres user=netbird password=${POSTGRES_PASSWORD} dbname=netbird port=5432 sslmode=disable"
+    local dsn
+    if [[ "$LOCAL_POSTGRES" == "true" ]]; then
+      dsn="$(yaml_quote "host=postgres user=netbird password=${POSTGRES_PASSWORD} dbname=netbird port=5432 sslmode=disable")"
+    else
+      dsn="$(yaml_quote "$POSTGRES_DSN")"
+    fi
     store="  store:
     engine: \"postgres\"
-    dsn: \"${dsn}\"
+    dsn: ${dsn}
     encryptionKey: \"${STORE_ENCRYPTION_KEY}\"
   activityStore:
     engine: \"postgres\"
-    dsn: \"${dsn}\"
+    dsn: ${dsn}
   authStore:
     engine: \"postgres\"
-    dsn: \"${dsn}\""
+    dsn: ${dsn}"
   else
     store="  store:
     engine: \"sqlite\"
@@ -526,7 +591,7 @@ NGINX_SSL_PORT=443
 LETSENCRYPT_DOMAIN=none
 EOF
   case "$AGENT_NETWORK" in
-    enabled)
+    on)
       cat <<EOF
 # Agent Network: the regular dashboard plus the Agent Network menu (Beta)
 NETBIRD_AGENT_NETWORK_ENABLED=true
@@ -844,7 +909,7 @@ render_compose() {
   [[ -n "$WASM_FILE" ]] && caddy_wasm="
       - ./wasm:/srv/wasm:ro"
 
-  if [[ "$ENABLE_POSTGRES" == "true" ]]; then
+  if [[ "$LOCAL_POSTGRES" == "true" ]]; then
     postgres_service="
   postgres:
     image: ${POSTGRES_IMAGE}
@@ -1012,7 +1077,7 @@ render_files() {
   render_compose > docker-compose.yml
   : > caddy.env
 
-  if [[ "$ENABLE_POSTGRES" == "true" ]]; then
+  if [[ "$LOCAL_POSTGRES" == "true" ]]; then
     cat > postgres.env <<EOF
 POSTGRES_DB=netbird
 POSTGRES_USER=netbird
@@ -1071,7 +1136,7 @@ start_crowdsec() {
 start_core() {
   log "Starting the NetBird server, dashboard and Caddy..."
   local services=(server dashboard caddy)
-  [[ "$ENABLE_POSTGRES" == "true" ]] && services=(postgres "${services[@]}")
+  [[ "$LOCAL_POSTGRES" == "true" ]] && services=(postgres "${services[@]}")
   $DOCKER_COMPOSE up -d "${services[@]}"
 
   wait_until "the NetBird server" 90 container_healthy netbird-server ||
@@ -1172,7 +1237,7 @@ EOF
 
 Other server settings (API rate limiting, activity log, ...) are in server.env.
 
-Files are in $(pwd). Back up config.yaml$([[ "$ENABLE_POSTGRES" == "true" ]] && echo " and postgres.env"): config.yaml holds
+Files are in $(pwd). Back up config.yaml$([[ "$LOCAL_POSTGRES" == "true" ]] && echo " and postgres.env"): config.yaml holds
 the store encryption key, without which the stored data cannot be read.
 
 To add standalone relays or Signal servers, use install-relay.sh and
