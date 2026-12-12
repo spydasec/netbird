@@ -10,8 +10,10 @@
 #                  as NETBIRD_POSTGRES_DSN
 #   Reverse proxy  publishes services on *.<proxy domain> (default: the NetBird
 #                  domain); needs a wildcard DNS record
-#   CrowdSec       blocks malicious IPs at Caddy and the reverse proxy, and can
-#                  restrict the dashboard to (or block) countries
+#   CrowdSec       blocks malicious IPs and attacks at Caddy, and can restrict
+#                  the dashboard to (or block) countries. Reverse proxy services
+#                  turn it on one by one (CrowdSec IP Reputation in their access
+#                  control settings)
 #   MCP            an endpoint at https://<domain>/api/mcp for AI assistants,
 #                  read-only by default
 #   Agent Network  the dashboard's Agent Network pages (AI providers, policies,
@@ -1192,9 +1194,15 @@ EOF
     [[ -n "$BLOCKED_COUNTRIES" ]] && countries="blocked from ${BLOCKED_COUNTRIES// /, }"
     cat <<EOF
 
-CrowdSec: active at Caddy$([[ "$ENABLE_PROXY" == "true" ]] && echo " and the reverse proxy"). Dashboard and API access: ${countries}
+CrowdSec: active at Caddy. Dashboard and API access: ${countries}
 (edit country-policy.yaml, then: $DOCKER_COMPOSE restart crowdsec).
 EOF
+    if [[ "$ENABLE_PROXY" == "true" ]]; then
+      cat <<EOF
+Reverse proxy services: off until you set CrowdSec IP Reputation to Enforce
+or Observe in a service's access control settings.
+EOF
+    fi
   fi
   cat <<EOF
 
