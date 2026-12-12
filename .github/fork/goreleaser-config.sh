@@ -30,6 +30,9 @@
 #     upstream's .deb, with pacman hooks from .github/fork/archlinux. Its
 #     version is <upstream version>-<N> for tag v<upstream version>-N:
 #     Arch versions cannot hold the suffix, and N is what pkgrel is for.
+#   - the macOS client is signed with the fork's certificate (MACOS_SIGN_P12,
+#     MACOS_SIGN_PASSWORD) when it is set. A stable signature lets macOS keep
+#     the Full Disk Access grant across updates; an ad-hoc one does not.
 #
 # RPM signing needs no change: it only runs when GPG_RPM_KEY_FILE is set.
 
@@ -107,6 +110,11 @@ yq '
     "curl -fsSL " + $dl + "/install-proxy.sh | bash\n" +
     "```\n\n" +
     "Images: `" + strenv(DOCKERHUB_NAMESPACE) + "/netbird-*` on Docker Hub and `ghcr.io/" + strenv(GHCR_NAMESPACE) + "/netbird-*`.\n" |
+  .notarize.macos = [{
+    "ids": ["netbird"],
+    "enabled": "{{ isEnvSet \"MACOS_SIGN_P12\" }}",
+    "sign": {"certificate": "{{ .Env.MACOS_SIGN_P12 }}", "password": "{{ .Env.MACOS_SIGN_PASSWORD }}"}
+  }] |
   .release.prerelease = "false" |
   .release.make_latest = "{{ if eq .Env.SKIP_LATEST \"false\" }}true{{ else }}false{{ end }}"
 ' "$in" > "$out"

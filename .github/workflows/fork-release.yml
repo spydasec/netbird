@@ -233,6 +233,8 @@ jobs:
           SKIP_PUBLISH: "false"
           SKIP_DOCKER_PUSH: "false"
           SKIP_LATEST: ${{ env.SKIP_LATEST }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
 
   release_ui:
     # The desktop app, built from upstream's .goreleaser_ui*.yaml configs
