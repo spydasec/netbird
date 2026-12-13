@@ -29,6 +29,7 @@ const (
 	DaemonService_BirddropList_FullMethodName               = "/daemon.DaemonService/BirddropList"
 	DaemonService_BirddropReceive_FullMethodName            = "/daemon.DaemonService/BirddropReceive"
 	DaemonService_BirddropReject_FullMethodName             = "/daemon.DaemonService/BirddropReject"
+	DaemonService_BirddropWatch_FullMethodName              = "/daemon.DaemonService/BirddropWatch"
 	DaemonService_GetConfig_FullMethodName                  = "/daemon.DaemonService/GetConfig"
 	DaemonService_ListNetworks_FullMethodName               = "/daemon.DaemonService/ListNetworks"
 	DaemonService_SelectNetworks_FullMethodName             = "/daemon.DaemonService/SelectNetworks"
@@ -99,6 +100,9 @@ type DaemonServiceClient interface {
 	BirddropList(ctx context.Context, in *BirddropListRequest, opts ...grpc.CallOption) (*BirddropListResponse, error)
 	BirddropReceive(ctx context.Context, in *BirddropReceiveRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BirddropReceiveEvent], error)
 	BirddropReject(ctx context.Context, in *BirddropRejectRequest, opts ...grpc.CallOption) (*BirddropRejectResponse, error)
+	// BirddropWatch streams the pending incoming offers, sending the full list
+	// when the stream opens and again whenever it changes.
+	BirddropWatch(ctx context.Context, in *BirddropWatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BirddropWatchEvent], error)
 	// GetConfig of the daemon.
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error)
 	// List available networks
@@ -335,6 +339,25 @@ func (c *daemonServiceClient) BirddropReject(ctx context.Context, in *BirddropRe
 	return out, nil
 }
 
+func (c *daemonServiceClient) BirddropWatch(ctx context.Context, in *BirddropWatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BirddropWatchEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[3], DaemonService_BirddropWatch_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[BirddropWatchRequest, BirddropWatchEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type DaemonService_BirddropWatchClient = grpc.ServerStreamingClient[BirddropWatchEvent]
+
 func (c *daemonServiceClient) GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetConfigResponse)
@@ -468,7 +491,7 @@ func (c *daemonServiceClient) TracePacket(ctx context.Context, in *TracePacketRe
 
 func (c *daemonServiceClient) StartCapture(ctx context.Context, in *StartCaptureRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CapturePacket], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[3], DaemonService_StartCapture_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[4], DaemonService_StartCapture_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +530,7 @@ func (c *daemonServiceClient) StopBundleCapture(ctx context.Context, in *StopBun
 
 func (c *daemonServiceClient) SubscribeEvents(ctx context.Context, in *SubscribeRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SystemEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[4], DaemonService_SubscribeEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[5], DaemonService_SubscribeEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -766,7 +789,7 @@ func (c *daemonServiceClient) GetInstallerResult(ctx context.Context, in *Instal
 
 func (c *daemonServiceClient) ExposeService(ctx context.Context, in *ExposeServiceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ExposeServiceEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[5], DaemonService_ExposeService_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &DaemonService_ServiceDesc.Streams[6], DaemonService_ExposeService_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -827,6 +850,9 @@ type DaemonServiceServer interface {
 	BirddropList(context.Context, *BirddropListRequest) (*BirddropListResponse, error)
 	BirddropReceive(*BirddropReceiveRequest, grpc.ServerStreamingServer[BirddropReceiveEvent]) error
 	BirddropReject(context.Context, *BirddropRejectRequest) (*BirddropRejectResponse, error)
+	// BirddropWatch streams the pending incoming offers, sending the full list
+	// when the stream opens and again whenever it changes.
+	BirddropWatch(*BirddropWatchRequest, grpc.ServerStreamingServer[BirddropWatchEvent]) error
 	// GetConfig of the daemon.
 	GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error)
 	// List available networks
@@ -965,6 +991,9 @@ func (UnimplementedDaemonServiceServer) BirddropReceive(*BirddropReceiveRequest,
 }
 func (UnimplementedDaemonServiceServer) BirddropReject(context.Context, *BirddropRejectRequest) (*BirddropRejectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BirddropReject not implemented")
+}
+func (UnimplementedDaemonServiceServer) BirddropWatch(*BirddropWatchRequest, grpc.ServerStreamingServer[BirddropWatchEvent]) error {
+	return status.Error(codes.Unimplemented, "method BirddropWatch not implemented")
 }
 func (UnimplementedDaemonServiceServer) GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetConfig not implemented")
@@ -1277,6 +1306,17 @@ func _DaemonService_BirddropReject_Handler(srv interface{}, ctx context.Context,
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _DaemonService_BirddropWatch_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(BirddropWatchRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(DaemonServiceServer).BirddropWatch(m, &grpc.GenericServerStream[BirddropWatchRequest, BirddropWatchEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type DaemonService_BirddropWatchServer = grpc.ServerStreamingServer[BirddropWatchEvent]
 
 func _DaemonService_GetConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetConfigRequest)
@@ -2263,6 +2303,11 @@ var DaemonService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "BirddropReceive",
 			Handler:       _DaemonService_BirddropReceive_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "BirddropWatch",
+			Handler:       _DaemonService_BirddropWatch_Handler,
 			ServerStreams: true,
 		},
 		{

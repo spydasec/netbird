@@ -39,6 +39,9 @@ service DaemonService {
   rpc BirddropList(BirddropListRequest) returns (BirddropListResponse) {}
   rpc BirddropReceive(BirddropReceiveRequest) returns (stream BirddropReceiveEvent) {}
   rpc BirddropReject(BirddropRejectRequest) returns (BirddropRejectResponse) {}
+  // BirddropWatch streams the pending incoming offers, sending the full list
+  // when the stream opens and again whenever it changes.
+  rpc BirddropWatch(BirddropWatchRequest) returns (stream BirddropWatchEvent) {}
 
   // GetConfig of the daemon.
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse) {}
@@ -447,6 +450,9 @@ message GetConfigResponse {
 
   // disableRecorderBanner hides the recording notice banner; false keeps the stored value.
   bool disableRecorderBanner = 1001;
+
+  // allowBirdDrop reports whether this peer accepts incoming Bird Drop offers.
+  bool allowBirdDrop = 1002;
 
   // mDMManagedFields lists the names of configuration keys whose value is
   // currently enforced by an MDM policy. Names match mdm.Key* constants
@@ -1325,6 +1331,17 @@ message BirddropRejectRequest {
 
 message BirddropRejectResponse {
   int32 rejected = 1;
+}
+
+message BirddropWatchRequest {}
+
+message BirddropWatchEvent {
+  // items is the complete list of pending incoming offers, newest first.
+  repeated BirddropOffer items = 1;
+  // receivingEnabled is true when this peer currently accepts incoming offers.
+  bool receivingEnabled = 2;
+  // blockedByAdmin is true when the NetBird administrator turned Bird Drop off for this peer.
+  bool blockedByAdmin = 3;
 }
 
 message BirddropReceiveEvent {

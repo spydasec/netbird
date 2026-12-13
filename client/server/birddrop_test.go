@@ -16,10 +16,13 @@ import (
 	"github.com/netbirdio/netbird/client/internal/peer"
 	"github.com/netbirdio/netbird/client/proto"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	grpcpeer "google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 )
 
 type birddropSendTestStream struct {
@@ -340,6 +343,7 @@ func installBirdDropManager(t *testing.T, mgr *birddrop.Manager) {
 	birdDrop.mu.Lock()
 	birdDrop.mgr = mgr
 	birdDrop.enabled = true
+	birdDrop.signalLocked()
 	birdDrop.mu.Unlock()
 }
 
@@ -438,4 +442,121 @@ func TestBirdDropOnDemandTransportStartsAndStops(t *testing.T) {
 		return birdDrop.mgr == nil &&
 			birdDrop.activeSends == 0
 	}, birdDropIdleTimeout+2*time.Second, 25*time.Millisecond)
+}
+
+type birddropWatchTestStream struct {
+	grpc.ServerStream
+	ctx    context.Context
+	events chan *proto.BirddropWatchEvent
+}
+
+func (s *birddropWatchTestStream) Context() context.Context {
+	return s.ctx
+}
+
+func (s *birddropWatchTestStream) Send(ev *proto.BirddropWatchEvent) error {
+	s.events <- ev
+	return nil
+}
+
+func nextWatchEvent(t *testing.T, events <-chan *proto.BirddropWatchEvent) *proto.BirddropWatchEvent {
+	t.Helper()
+	select {
+	case ev := <-events:
+		return ev
+	case <-time.After(3 * time.Second):
+		t.Fatal("no watch event arrived")
+		return nil
+	}
+}
+
+func postTestOffer(t *testing.T, port int, id, name string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{
+		"id":           id,
+		"name":         name,
+		"size":         5,
+		"type":         "file",
+		"is_dir":       false,
+		"from":         "sender.netbird.cloud",
+		"port":         birddrop.DefaultPort,
+		"expires_unix": time.Now().Add(time.Minute).Unix(),
+	})
+	require.NoError(t, err)
+
+	resp, err := http.Post(
+		fmt.Sprintf("http://127.0.0.1:%d/birddrop/offer", port),
+		"application/json",
+		bytes.NewReader(body),
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.NoError(t, resp.Body.Close())
+}
+
+func TestBirddropWatchStreamsOfferChanges(t *testing.T) {
+	resetBirdDropState(t)
+	s := &Server{statusRecorder: peer.NewRecorder("")}
+
+	ctx, cancel := context.WithCancel(birddropCallerContext(t))
+	stream := &birddropWatchTestStream{ctx: ctx, events: make(chan *proto.BirddropWatchEvent, 8)}
+	done := make(chan error, 1)
+	go func() { done <- s.BirddropWatch(&proto.BirddropWatchRequest{}, stream) }()
+
+	// With no transport running the first event is an empty, disabled list.
+	ev := nextWatchEvent(t, stream.events)
+	assert.Empty(t, ev.Items, "no offers before the transport starts")
+	assert.False(t, ev.ReceivingEnabled, "receiving starts off")
+	assert.False(t, ev.BlockedByAdmin, "management has not blocked Bird Drop")
+
+	port := freeBirddropPort(t)
+	mgr, err := birddrop.NewManager("receiver.netbird.cloud", nil)
+	require.NoError(t, err)
+	go func() { _ = mgr.Serve([]string{"127.0.0.1"}, port) }()
+	waitBirddropReady(t, port)
+	t.Cleanup(func() { _ = mgr.Shutdown() })
+	installBirdDropManager(t, mgr)
+
+	ev = nextWatchEvent(t, stream.events)
+	assert.True(t, ev.ReceivingEnabled, "installing the manager turns receiving on")
+
+	const id = "0123456789abcdef0123456789abcdef"
+	postTestOffer(t, port, id, "watch.txt")
+	ev = nextWatchEvent(t, stream.events)
+	require.Len(t, ev.Items, 1, "the new offer should be streamed")
+	assert.Equal(t, id, ev.Items[0].Id)
+	assert.Equal(t, "watch.txt", ev.Items[0].Name)
+
+	_, err = s.BirddropReject(context.Background(), &proto.BirddropRejectRequest{Ids: []string{id}})
+	require.NoError(t, err)
+	ev = nextWatchEvent(t, stream.events)
+	assert.Empty(t, ev.Items, "the rejected offer should be gone")
+
+	// The administrator turning Bird Drop off is reported on the same stream.
+	s.statusRecorder.SetBirdDropAllowed(false)
+	s.applyBirdDropDecision()
+	ev = nextWatchEvent(t, stream.events)
+	assert.True(t, ev.BlockedByAdmin, "management block should be reported")
+	assert.False(t, ev.ReceivingEnabled, "receiving is off once blocked")
+
+	cancel()
+	select {
+	case err := <-done:
+		assert.NoError(t, err, "closing the stream ends the watch cleanly")
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch did not return after the stream closed")
+	}
+}
+
+func TestBirddropWatchRequiresLocalCaller(t *testing.T) {
+	resetBirdDropState(t)
+	s := &Server{statusRecorder: peer.NewRecorder("")}
+	stream := &birddropWatchTestStream{
+		ctx:    context.Background(),
+		events: make(chan *proto.BirddropWatchEvent, 1),
+	}
+
+	err := s.BirddropWatch(&proto.BirddropWatchRequest{}, stream)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err), "a caller without a local identity is refused")
+	assert.Empty(t, stream.events, "nothing is sent to a refused caller")
 }

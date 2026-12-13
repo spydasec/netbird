@@ -2672,6 +2672,7 @@ func configResponseFromProfile(cfg *profilemanager.Config) *proto.GetConfigRespo
 		DisableSSHAuth:                disableSSHAuth,
 		SshJWTCacheTTL:                sshJWTCacheTTL,
 		DisableRecorderBanner:         cfg.DisableRecorderBanner,
+		AllowBirdDrop:                 cfg.AllowBirdDrop != nil && *cfg.AllowBirdDrop,
 		ForceRelay:                    cfg.ForceRelay,
 		PqMlkemEnabled:                cfg.MLKEMEnabled,
 		PqMlkemStrict:                 cfg.MLKEMStrict,

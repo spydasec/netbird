@@ -15,6 +15,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	gproto "google.golang.org/protobuf/proto"
 
 	"github.com/netbirdio/netbird/client/birddrop"
 	"github.com/netbirdio/netbird/client/internal/ipcauth"
@@ -40,6 +41,22 @@ type birdDropState struct {
 	enabled     bool // inbound offers allowed by --allow-birddrop
 	activeSends int  // outbound sends currently requiring the transport
 	idleTimer   *time.Timer
+
+	changed chan struct{}
+}
+
+func (b *birdDropState) changedLocked() <-chan struct{} {
+	if b.changed == nil {
+		b.changed = make(chan struct{})
+	}
+	return b.changed
+}
+
+func (b *birdDropState) signalLocked() {
+	if b.changed != nil {
+		close(b.changed)
+		b.changed = nil
+	}
 }
 
 // birdDropEnabled reports whether this peer currently accepts inbound Birddrop offers
@@ -84,6 +101,7 @@ func (s *Server) applyBirdDropDecision() {
 	birdDrop.enabled = false
 	birdDrop.mgr = nil
 	birdDrop.gen++
+	birdDrop.signalLocked()
 	if birdDrop.idleTimer != nil {
 		birdDrop.idleTimer.Stop()
 		birdDrop.idleTimer = nil
@@ -148,6 +166,7 @@ func (s *Server) startBirdDrop() {
 
 	birdDrop.mu.Lock()
 	birdDrop.enabled = want
+	birdDrop.signalLocked()
 
 	if birdDrop.mgr != nil {
 		mgr := birdDrop.mgr
@@ -227,6 +246,7 @@ func (s *Server) startBirdDropTransport(gen int, allowOffers bool) {
 	}
 
 	birdDrop.mgr = mgr
+	birdDrop.signalLocked()
 	birdDrop.mu.Unlock()
 
 	go s.superviseBirdDrop(mgr, gen, allow)
@@ -266,6 +286,7 @@ func (s *Server) scheduleBirdDropShutdownLocked() {
 		birdDrop.gen++
 		birdDrop.mgr = nil
 		birdDrop.idleTimer = nil
+		birdDrop.signalLocked()
 
 		birdDrop.mu.Unlock()
 
@@ -380,6 +401,7 @@ func (s *Server) superviseBirdDrop(mgr *birddrop.Manager, gen int, allow birddro
 		birdDrop.mu.Lock()
 		if birdDrop.gen == gen {
 			birdDrop.mgr = nil // let the next `up` start a fresh generation
+			birdDrop.signalLocked()
 		}
 		birdDrop.mu.Unlock()
 		_ = mgr.Shutdown() // idempotent; ensures sockets are closed
@@ -510,6 +532,7 @@ func (s *Server) superviseBirdDrop(mgr *birddrop.Manager, gen int, allow birddro
 				fresh.SetAllowOffers(birdDrop.enabled)
 
 				birdDrop.mgr = fresh
+				birdDrop.signalLocked()
 				mgr = fresh
 				birdDrop.mu.Unlock()
 
@@ -690,9 +713,13 @@ func (s *Server) BirddropList(_ context.Context, _ *proto.BirddropListRequest) (
 	if mgr == nil {
 		return nil, fileNotReadyErr()
 	}
-	resp := &proto.BirddropListResponse{}
-	for _, it := range mgr.List() {
-		resp.Items = append(resp.Items, &proto.BirddropOffer{
+	return &proto.BirddropListResponse{Items: offersToProto(mgr.List())}, nil
+}
+
+func offersToProto(items []birddrop.Item) []*proto.BirddropOffer {
+	out := make([]*proto.BirddropOffer, 0, len(items))
+	for _, it := range items {
+		out = append(out, &proto.BirddropOffer{
 			Id:           it.ID,
 			Name:         it.Name,
 			From:         it.From,
@@ -702,7 +729,56 @@ func (s *Server) BirddropList(_ context.Context, _ *proto.BirddropListRequest) (
 			ReceivedUnix: it.Received.Unix(),
 		})
 	}
-	return resp, nil
+	return out
+}
+
+func (s *Server) BirddropWatch(_ *proto.BirddropWatchRequest, stream proto.DaemonService_BirddropWatchServer) error {
+	ctx := stream.Context()
+	if _, err := birdDropCaller(ctx); err != nil {
+		return err
+	}
+
+	var last *proto.BirddropWatchEvent
+	for {
+		ev, wait := s.birdDropSnapshot()
+		if last == nil || !gproto.Equal(last, ev) {
+			if err := stream.Send(ev); err != nil {
+				return err
+			}
+			last = ev
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-wait.state:
+		case <-wait.offers:
+		}
+	}
+}
+
+type birdDropWait struct {
+	state  <-chan struct{}
+	offers <-chan struct{} // nil when no manager is running, which blocks forever
+}
+
+func (s *Server) birdDropSnapshot() (*proto.BirddropWatchEvent, birdDropWait) {
+	birdDrop.mu.Lock()
+	mgr := birdDrop.mgr
+	enabled := birdDrop.enabled
+	wait := birdDropWait{state: birdDrop.changedLocked()}
+	birdDrop.mu.Unlock()
+
+	ev := &proto.BirddropWatchEvent{
+		ReceivingEnabled: enabled,
+		BlockedByAdmin:   !s.statusRecorder.BirdDropAllowedByManagement(),
+	}
+	if mgr != nil {
+		items, offers := mgr.WatchIncoming()
+		ev.Items = offersToProto(items)
+		wait.offers = offers
+	}
+	return ev, wait
 }
 
 // BirddropReceive pulls accepted offers into a caller-authorized destination and streams receive progress.

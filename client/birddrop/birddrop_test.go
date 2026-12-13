@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -3396,4 +3397,76 @@ func requireNoPartEntries(t *testing.T, dir string) {
 	for _, e := range entries {
 		require.False(t, strings.HasSuffix(e.Name(), ".part"), "left a part entry behind: %s", e.Name())
 	}
+}
+
+func requireClosed(t *testing.T, ch <-chan struct{}, msg string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(2 * time.Second):
+		t.Fatal(msg)
+	}
+}
+
+func requireOpen(t *testing.T, ch <-chan struct{}, msg string) {
+	t.Helper()
+	select {
+	case <-ch:
+		t.Fatal(msg)
+	default:
+	}
+}
+
+func TestWatchIncomingSignalsArrivalRejectAndWithdraw(t *testing.T) {
+	s, r, rPort := pair(t)
+	src := filepath.Join(t.TempDir(), "watch.bin")
+	require.NoError(t, os.WriteFile(src, []byte("payload"), 0o644))
+
+	items, changed := r.WatchIncoming()
+	require.Empty(t, items, "no offers before anything is sent")
+	requireOpen(t, changed, "channel must stay open while nothing changes")
+
+	// A new offer closes the channel and shows up in the next snapshot.
+	evc, err := sendTestFile(s, context.Background(), "127.0.0.1", rPort, "receiver", src, 10*time.Second)
+	require.NoError(t, err)
+	final := collectSendEvents(evc)
+	requireClosed(t, changed, "arrival must signal watchers")
+
+	items, changed = r.WatchIncoming()
+	require.Len(t, items, 1, "snapshot after arrival should hold the offer")
+	assert.Equal(t, "watch.bin", items[0].Name)
+
+	// Rejecting it signals again and leaves the list empty.
+	_, err = r.Reject([]string{items[0].ID})
+	require.NoError(t, err)
+	requireClosed(t, changed, "reject must signal watchers")
+	<-final
+
+	items, changed = r.WatchIncoming()
+	assert.Empty(t, items, "rejected offer must be gone")
+
+	// The sender withdrawing a second offer signals the receiver too.
+	ctx, cancel := context.WithCancel(context.Background())
+	evc, err = sendTestFile(s, ctx, "127.0.0.1", rPort, "receiver", src, 10*time.Second)
+	require.NoError(t, err)
+	final = collectSendEvents(evc)
+	requireClosed(t, changed, "second arrival must signal watchers")
+
+	_, changed = r.WatchIncoming()
+	cancel()
+	<-final
+	requireClosed(t, changed, "withdraw must signal watchers")
+	assert.Empty(t, r.List(), "withdrawn offer must be gone")
+}
+
+func TestWatchIncomingIgnoresNoOpRemoval(t *testing.T) {
+	m, err := NewManager("receiver.netbird.cloud", nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Shutdown() })
+
+	_, changed := m.WatchIncoming()
+	m.mu.Lock()
+	m.removeIncomingLocked("does-not-exist")
+	m.mu.Unlock()
+	requireOpen(t, changed, "removing an unknown id must not wake watchers")
 }

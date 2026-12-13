@@ -208,6 +208,7 @@ type Manager struct {
 	activeHTTPByPeer map[string]int
 	outgoing         map[string]*outOffer
 	incoming         map[string]*Item
+	incomingChanged  chan struct{} // closed on the next change to incoming; nil until watched
 	completed        map[string]completionTombstone
 	servers          []*http.Server
 	stopSweep        chan struct{}
@@ -467,7 +468,7 @@ func (m *Manager) sweepExpired(now time.Time) {
 
 	for id, it := range m.incoming {
 		if !it.expires.IsZero() && now.After(it.expires) {
-			delete(m.incoming, id)
+			m.removeIncomingLocked(id)
 		}
 	}
 
@@ -830,6 +831,7 @@ func (m *Manager) handleOffer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m.incoming[item.ID] = item
+	m.signalIncomingLocked()
 	m.mu.Unlock()
 
 	w.WriteHeader(http.StatusOK)
@@ -838,6 +840,34 @@ func (m *Manager) handleOffer(w http.ResponseWriter, r *http.Request) {
 func (m *Manager) List() []Item {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.listLocked()
+}
+
+func (m *Manager) WatchIncoming() ([]Item, <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.incomingChanged == nil {
+		m.incomingChanged = make(chan struct{})
+	}
+	return m.listLocked(), m.incomingChanged
+}
+
+func (m *Manager) removeIncomingLocked(id string) {
+	if _, ok := m.incoming[id]; !ok {
+		return
+	}
+	delete(m.incoming, id)
+	m.signalIncomingLocked()
+}
+
+func (m *Manager) signalIncomingLocked() {
+	if m.incomingChanged != nil {
+		close(m.incomingChanged)
+		m.incomingChanged = nil
+	}
+}
+
+func (m *Manager) listLocked() []Item {
 	out := make([]Item, 0, len(m.incoming))
 	for _, it := range m.incoming {
 		out = append(out, *it)
@@ -926,7 +956,7 @@ func (m *Manager) Receive(
 			// The sender no longer has this offer, so remove the stale entry from
 			// the incoming queue rather than making the user retry it indefinitely.
 			m.mu.Lock()
-			delete(m.incoming, it.ID)
+			m.removeIncomingLocked(it.ID)
 			m.mu.Unlock()
 
 			evicted = append(evicted, it.ID)
@@ -938,7 +968,7 @@ func (m *Manager) Receive(
 			var ackErr *completionAckError
 			if errors.As(err, &ackErr) {
 				m.mu.Lock()
-				delete(m.incoming, it.ID)
+				m.removeIncomingLocked(it.ID)
 				m.mu.Unlock()
 
 				return results, err
@@ -949,7 +979,7 @@ func (m *Manager) Receive(
 			var dead *deadOfferError
 			if errors.As(err, &dead) {
 				m.mu.Lock()
-				delete(m.incoming, it.ID)
+				m.removeIncomingLocked(it.ID)
 				m.mu.Unlock()
 
 				if firstErr == nil {
@@ -964,7 +994,7 @@ func (m *Manager) Receive(
 		results = append(results, res)
 
 		m.mu.Lock()
-		delete(m.incoming, it.ID)
+		m.removeIncomingLocked(it.ID)
 		m.mu.Unlock()
 	}
 
@@ -1468,7 +1498,7 @@ func (m *Manager) DiscardIncoming() int {
 	items := make([]*Item, 0, len(m.incoming))
 	for id, it := range m.incoming {
 		items = append(items, it)
-		delete(m.incoming, id)
+		m.removeIncomingLocked(id)
 	}
 	m.mu.Unlock()
 
@@ -1489,7 +1519,7 @@ func (m *Manager) Reject(ids []string) (int, error) {
 	for _, it := range targets {
 		m.postReject(it, "")
 		m.mu.Lock()
-		delete(m.incoming, it.ID)
+		m.removeIncomingLocked(it.ID)
 		m.mu.Unlock()
 	}
 	return len(targets), nil
@@ -2281,7 +2311,7 @@ func (m *Manager) handleWithdraw(w http.ResponseWriter, r *http.Request) {
 
 	m.mu.Lock()
 	if it := m.incoming[id]; it != nil && hostOf(r.RemoteAddr) == it.senderIP {
-		delete(m.incoming, id)
+		m.removeIncomingLocked(id)
 	}
 	m.mu.Unlock()
 
