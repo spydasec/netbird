@@ -299,3 +299,33 @@ func TestStore_ErrUnsupportedSentinel(t *testing.T) {
 	wrapped := errors.Join(i18n.ErrUnsupportedLanguage, err)
 	assert.ErrorIs(t, wrapped, i18n.ErrUnsupportedLanguage)
 }
+
+func TestStore_SetBirdDropPersistsAcrossReload(t *testing.T) {
+	withTempConfigDir(t)
+	validator := fakeValidator{ok: map[i18n.LanguageCode]bool{"en": true}}
+	s, err := NewStore(validator, nil)
+	require.NoError(t, err)
+
+	assert.Equal(t, BirdDropPreferences{}, s.Get().BirdDrop, "Bird Drop starts on the defaults")
+
+	saveDir := filepath.Join(t.TempDir(), "incoming", "..", "drops")
+	want := BirdDropPreferences{SaveDir: saveDir, AskWhereToSave: true}
+	require.NoError(t, s.SetBirdDrop(want))
+
+	reloaded, err := NewStore(validator, nil)
+	require.NoError(t, err)
+	got := reloaded.Get().BirdDrop
+	assert.Equal(t, filepath.Clean(saveDir), got.SaveDir, "the save folder is stored cleaned")
+	assert.True(t, got.AskWhereToSave, "ask-each-time survives a reload")
+	assert.False(t, got.NotifyOnly, "an unset choice stays at its default")
+}
+
+func TestStore_SetBirdDropRejectsRelativeSaveDir(t *testing.T) {
+	withTempConfigDir(t)
+	s, err := NewStore(fakeValidator{ok: map[i18n.LanguageCode]bool{"en": true}}, nil)
+	require.NoError(t, err)
+
+	err = s.SetBirdDrop(BirdDropPreferences{SaveDir: "Downloads/drops"})
+	assert.ErrorIs(t, err, ErrRelativeSaveDir)
+	assert.Empty(t, s.Get().BirdDrop.SaveDir, "a rejected folder is not stored")
+}

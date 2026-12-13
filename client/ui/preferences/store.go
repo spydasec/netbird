@@ -90,7 +90,23 @@ type UIPreferences struct {
 	// MDMDefaults records, per preference, the last value an MDM policy
 	// proposed, so a proposal is applied once and again only when it changes.
 	MDMDefaults map[string]string `json:"mdmDefaults,omitempty"`
+	// BirdDrop holds the Bird Drop choices from the settings window.
+	BirdDrop BirdDropPreferences `json:"birdDrop"`
 }
+
+// BirdDropPreferences are the desktop app's Bird Drop choices. The zero value
+// is the default, so preference files written before it existed keep working.
+type BirdDropPreferences struct {
+	// SaveDir is where accepted files and folders go. Empty means Downloads.
+	SaveDir string `json:"saveDir,omitempty"`
+	// AskWhereToSave opens a folder picker for every accepted item.
+	AskWhereToSave bool `json:"askWhereToSave,omitempty"`
+	// NotifyOnly replaces the accept window with a desktop notification.
+	NotifyOnly bool `json:"notifyOnly,omitempty"`
+}
+
+// ErrRelativeSaveDir rejects a Bird Drop save folder that is not an absolute path.
+var ErrRelativeSaveDir = errors.New("the Bird Drop save folder must be an absolute path")
 
 // MDMDefaults carries the preference values an MDM policy proposes; a nil
 // field means the policy does not propose that preference.
@@ -270,6 +286,33 @@ func (s *Store) SetKeepConnectedOnQuit(keep bool) error {
 	}
 	next := s.current
 	next.KeepConnectedOnQuit = keep
+	if err := s.persistLocked(next); err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("persist preferences: %w", err)
+	}
+	s.current = next
+	s.mu.Unlock()
+
+	s.broadcast(next)
+	return nil
+}
+
+// SetBirdDrop persists the Bird Drop choices. No-op if unchanged.
+func (s *Store) SetBirdDrop(p BirdDropPreferences) error {
+	if p.SaveDir != "" {
+		if !filepath.IsAbs(p.SaveDir) {
+			return ErrRelativeSaveDir
+		}
+		p.SaveDir = filepath.Clean(p.SaveDir)
+	}
+
+	s.mu.Lock()
+	if s.current.BirdDrop == p {
+		s.mu.Unlock()
+		return nil
+	}
+	next := s.current
+	next.BirdDrop = p
 	if err := s.persistLocked(next); err != nil {
 		s.mu.Unlock()
 		return fmt.Errorf("persist preferences: %w", err)

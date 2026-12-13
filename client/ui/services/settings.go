@@ -81,6 +81,7 @@ type Config struct {
 	EnableSSHRemotePortForwarding bool   `json:"enableSshRemotePortForwarding"`
 	DisableSSHAuth                bool   `json:"disableSshAuth"`
 	SSHJWTCacheTTL                int32  `json:"sshJwtCacheTtl"`
+	AllowBirdDrop                 bool   `json:"allowBirdDrop"`
 }
 
 // SetConfigParams is a partial update — only non-nil pointer fields are sent
@@ -116,6 +117,7 @@ type SetConfigParams struct {
 	EnableSSHRemotePortForwarding *bool   `json:"enableSshRemotePortForwarding,omitempty"`
 	DisableSSHAuth                *bool   `json:"disableSshAuth,omitempty"`
 	SSHJWTCacheTTL                *int32  `json:"sshJwtCacheTtl,omitempty"`
+	AllowBirdDrop                 *bool   `json:"allowBirdDrop,omitempty"`
 }
 
 type Settings struct {
@@ -184,6 +186,7 @@ func (s *Settings) GetConfig(ctx context.Context, p ConfigParams) (Config, error
 		EnableSSHRemotePortForwarding: resp.GetEnableSSHRemotePortForwarding(),
 		DisableSSHAuth:                resp.GetDisableSSHAuth(),
 		SSHJWTCacheTTL:                resp.GetSshJWTCacheTTL(),
+		AllowBirdDrop:                 resp.GetAllowBirdDrop(),
 	}, nil
 }
 
@@ -234,6 +237,7 @@ func (s *Settings) setConfig(ctx context.Context, p SetConfigParams) (SaveOutcom
 		EnableSSHRemotePortForwarding: p.EnableSSHRemotePortForwarding,
 		DisableSSHAuth:                p.DisableSSHAuth,
 		SshJWTCacheTTL:                p.SSHJWTCacheTTL,
+		AllowBirdDrop:                 p.AllowBirdDrop,
 	}
 	stored, err := cli.GetConfig(ctx, &proto.GetConfigRequest{ProfileName: p.ProfileName, Username: p.Username})
 	if err != nil {

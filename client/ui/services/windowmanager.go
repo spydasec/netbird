@@ -67,6 +67,7 @@ const (
 	windowWelcome           = "welcome"
 	windowError             = "error"
 	windowApproval          = "approval"
+	windowBirdDropOffer     = "birddrop-offer"
 )
 
 // Window background per effective appearance. Both match the body background
@@ -235,6 +236,7 @@ type WindowManager struct {
 	browserLogin      *application.WebviewWindow
 	sessionExpiration *application.WebviewWindow
 	approval          *application.WebviewWindow
+	birdDropOffer     *application.WebviewWindow
 	installProgress   *application.WebviewWindow
 	welcome           *application.WebviewWindow
 	errorDialog       *application.WebviewWindow
@@ -561,6 +563,49 @@ func (s *WindowManager) newApprovalWindow(startURL string) *application.WebviewW
 
 func (s *WindowManager) CloseApproval() {
 	s.closeWindow(windowApproval, &s.approval, closeOnly)
+}
+
+// OpenBirdDropOffer shows the accept window for an incoming Bird Drop offer on
+// the cursor's display. Singleton: a newer offer replaces the window, and the
+// older one stays pending in the Bird Drop panel.
+func (s *WindowManager) OpenBirdDropOffer(offerID string) {
+	startURL := "/#/dialog/birddrop-offer?" + url.Values{"id": {offerID}}.Encode()
+	s.withWindow(windowBirdDropOffer, &s.birdDropOffer, func() *application.WebviewWindow {
+		return s.newBirdDropOfferWindow(s.stampGeneration(windowBirdDropOffer, startURL))
+	}, func(w *application.WebviewWindow, created bool) {
+		if !created {
+			w.SetURL(s.stampGeneration(windowBirdDropOffer, startURL))
+		}
+		s.centerOnCursorScreen(w)
+		s.showWhenReady(w)
+	})
+}
+
+// birdDropOfferWindowWidth must match WINDOW_WIDTH in the frontend offer dialog.
+const birdDropOfferWindowWidth = 400
+
+func (s *WindowManager) newBirdDropOfferWindow(startURL string) *application.WebviewWindow {
+	opts := DialogWindowOptions(windowBirdDropOffer, s.title("window.title.birdDropOffer"), startURL, s.linuxIcon)
+	opts.Width = birdDropOfferWindowWidth
+	opts.Height = 400
+	opts.Screen = s.getScreenBasedOnCursorPosition()
+	opts.InitialPosition = application.WindowCentered
+	w := s.app.Window.NewWithOptions(opts)
+	w.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) {
+		s.mu.Lock()
+		if s.birdDropOffer == w {
+			s.birdDropOffer = nil
+		}
+		s.forgetWindowLocked(w)
+		s.mu.Unlock()
+	})
+	s.armReady(w)
+	return w
+}
+
+// CloseBirdDropOffer closes the offer window after the user decides.
+func (s *WindowManager) CloseBirdDropOffer() {
+	s.closeWindow(windowBirdDropOffer, &s.birdDropOffer, closeOnly)
 }
 
 // CloseRenewFlow tears down the SSO session-renewal UI in a single call: it
@@ -1096,6 +1141,8 @@ func (s *WindowManager) windowByName(name string) *application.WebviewWindow {
 		return s.errorDialog
 	case windowApproval:
 		return s.approval
+	case windowBirdDropOffer:
+		return s.birdDropOffer
 	default:
 		return nil
 	}
@@ -1304,6 +1351,7 @@ func (s *WindowManager) retitleAll() {
 		{s.welcome, "window.title.welcome"},
 		{s.errorDialog, "window.title.error"},
 		{s.approval, "window.title.approval"},
+		{s.birdDropOffer, "window.title.birdDropOffer"},
 	}
 	s.mu.Unlock()
 	for _, p := range wins {

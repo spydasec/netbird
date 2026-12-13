@@ -243,6 +243,18 @@
         "message": "Your NetBird configuration was updated by your IT policy.",
         "description": "Body of the MDM policy-applied notification, telling the user their settings were changed by their organization's device-management policy."
     },
+    "notify.birdDrop.offer.title": {
+        "message": "Bird Drop",
+        "description": "Title of the desktop notification shown when a peer offers a file, folder, or clipboard text through Bird Drop. Bird Drop is the feature name; keep it untranslated."
+    },
+    "notify.birdDrop.offer.body": {
+        "message": "{peer} wants to send you {name}",
+        "description": "Body of the Bird Drop offer notification. {peer} is the sending device's name and {name} the file or folder name. Keep {peer} and {name} unchanged."
+    },
+    "notify.birdDrop.offer.clipboardBody": {
+        "message": "{peer} wants to send you clipboard text",
+        "description": "Body of the Bird Drop offer notification when the offer is clipboard text. {peer} is the sending device's name. Keep {peer} unchanged."
+    },
     "common.cancel": {
         "message": "Cancel",
         "description": "Generic Cancel button label, reused across dialogs. Keep short."
@@ -1470,6 +1482,10 @@
     "window.title.approval": {
         "message": "Connection Request",
         "description": "OS window-chrome title for the inbound-connection approval window."
+    },
+    "window.title.birdDropOffer": {
+        "message": "Bird Drop",
+        "description": "OS window-chrome title for the window that asks whether to accept an incoming Bird Drop offer. Bird Drop is the feature name; keep it untranslated."
     },
     "approval.title.vnc": {
         "message": "Allow VNC Connection?",

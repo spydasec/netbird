@@ -67,12 +67,15 @@ type registeredServices struct {
 	notifier        *Notifier
 	compat          *services.Compat
 	profileSwitcher *services.ProfileSwitcher
+	birdDrop        *services.BirdDrop
 	bundle          *i18n.Bundle
 	prefStore       *preferences.Store
 }
 
 func init() {
 	application.RegisterEvent[services.Status](services.EventStatusSnapshot)
+	application.RegisterEvent[services.BirdDropState](services.EventBirdDropOffers)
+	application.RegisterEvent[services.BirdDropTransfer](services.EventBirdDropTransfer)
 	application.RegisterEvent[services.SystemEvent](services.EventDaemonNotification)
 	application.RegisterEvent[services.ProfileRef](services.EventProfileChanged)
 	application.RegisterEvent[authsession.Warning](services.EventSessionWarning)
@@ -144,6 +147,10 @@ func main() {
 	// the React frontend calls, keeping the generated TS surface minimal.
 	authSession := authsession.NewSession(conn)
 	networks := services.NewNetworks(conn)
+	// tray is assigned below, before Watch starts at ApplicationStarted.
+	birdDrop := services.NewBirdDrop(conn, app.Event, newBirdDropDesktop(app), func(o services.BirdDropOffer) {
+		tray.onBirdDropOffer(o)
+	})
 
 	registerServices(app, conn, registeredServices{
 		connection:      connection,
@@ -156,6 +163,7 @@ func main() {
 		notifier:        notifier,
 		compat:          compat,
 		profileSwitcher: profileSwitcher,
+		birdDrop:        birdDrop,
 		bundle:          bundle,
 		prefStore:       prefStore,
 	})
@@ -213,6 +221,7 @@ func main() {
 	// Mint). ApplicationStarted fires after the startup loop, so the bus is up.
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		daemonFeed.Watch(context.Background())
+		birdDrop.Watch(context.Background())
 		// Probe daemon compatibility once the notifier bus is up; an outdated
 		// daemon may keep the main window from showing, so the OS toast is the
 		// only reliable signal the user gets.
@@ -358,6 +367,7 @@ func registerServices(app *application.App, conn *Conn, s registeredServices) {
 	app.RegisterService(application.NewService(services.NewVersion()))
 	app.RegisterService(application.NewService(services.NewUILog()))
 	app.RegisterService(application.NewService(s.compat))
+	app.RegisterService(application.NewService(s.birdDrop))
 }
 
 func newMainWindow(app *application.App, prefStore *preferences.Store, wm *services.WindowManager, startURL string) *application.WebviewWindow {
@@ -387,6 +397,9 @@ func newMainWindow(app *application.App, prefStore *preferences.Store, wm *servi
 		Linux: application.LinuxWindow{
 			Icon: iconWindow,
 		},
+		// Bird Drop's Send dialog takes dropped files; only elements marked
+		// data-file-drop-target receive them.
+		EnableFileDrop: true,
 	})
 
 	window.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {

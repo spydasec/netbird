@@ -42,3 +42,7 @@ func (s *Preferences) SetOnboardingCompleted(_ context.Context, done bool) error
 func (s *Preferences) SetKeepConnectedOnQuit(_ context.Context, keep bool) error {
 	return s.store.SetKeepConnectedOnQuit(keep)
 }
+
+func (s *Preferences) SetBirdDrop(_ context.Context, p preferences.BirdDropPreferences) error {
+	return s.store.SetBirdDrop(p)
+}
