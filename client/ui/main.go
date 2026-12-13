@@ -76,6 +76,7 @@ func init() {
 	application.RegisterEvent[services.Status](services.EventStatusSnapshot)
 	application.RegisterEvent[services.BirdDropState](services.EventBirdDropOffers)
 	application.RegisterEvent[services.BirdDropTransfer](services.EventBirdDropTransfer)
+	application.RegisterEvent[[]string](services.EventBirdDropDropped)
 	application.RegisterEvent[services.SystemEvent](services.EventDaemonNotification)
 	application.RegisterEvent[services.ProfileRef](services.EventProfileChanged)
 	application.RegisterEvent[authsession.Warning](services.EventSessionWarning)
@@ -407,6 +408,11 @@ func newMainWindow(app *application.App, prefStore *preferences.Store, wm *servi
 			return
 		}
 		wm.ForgetMain()
+	})
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		if files := e.Context().DroppedFiles(); len(files) > 0 {
+			app.Event.Emit(services.EventBirdDropDropped, files)
+		}
 	})
 
 	return window

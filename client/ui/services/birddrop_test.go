@@ -253,6 +253,38 @@ func TestBirdDropSendReportsProgressToDelivered(t *testing.T) {
 		"the app's own waiting event comes first, then the daemon's states in order")
 }
 
+func TestBirdDropTransfersKeepsLatestStateUntilCleared(t *testing.T) {
+	d := newBirdDropDaemon()
+	d.sendEvents = []*proto.BirddropSendEvent{{State: "delivered", Name: "a.txt", Transferred: 2, Total: 2}}
+	b, rec, _ := newTestBirdDrop(t, d)
+
+	path := filepath.Join(t.TempDir(), "a.txt")
+	require.NoError(t, os.WriteFile(path, []byte("hi"), 0o600))
+	done, err := b.Send(context.Background(), "nb-phone", path)
+	require.NoError(t, err)
+	for rec.nextTransfer(t).State != BirdDropDone {
+	}
+
+	// A second send that stays pending must survive Clear.
+	d.sendEvents = []*proto.BirddropSendEvent{{State: "waiting", Name: "b.txt"}}
+	d.holdSend = true
+	pending, err := b.Send(context.Background(), "nb-phone", path)
+	require.NoError(t, err)
+	rec.nextTransfer(t)
+	rec.nextTransfer(t)
+
+	list := b.Transfers(context.Background())
+	require.Len(t, list, 2, "one entry per transfer, not per event")
+	assert.Equal(t, pending, list[0].ID, "the newest transfer comes first")
+	assert.Equal(t, done, list[1].ID)
+	assert.Equal(t, BirdDropDone, list[1].State, "the entry holds the latest state")
+
+	left := b.ClearFinished(context.Background())
+	require.Len(t, left, 1, "only the finished send is cleared")
+	assert.Equal(t, pending, left[0].ID)
+	assert.Equal(t, left, b.Transfers(context.Background()), "Clear is kept")
+}
+
 func TestBirdDropCancelWithdrawsPendingSend(t *testing.T) {
 	d := newBirdDropDaemon()
 	d.sendEvents = []*proto.BirddropSendEvent{{State: "waiting", Name: "notes.txt"}}

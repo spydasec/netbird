@@ -16,6 +16,7 @@ import { PeerDetailProvider, usePeerDetail } from "@/contexts/PeerDetailContext"
 import { useRestrictions } from "@/contexts/RestrictionsContext";
 import { PeerDetailPanel } from "@/modules/main/advanced/peers/PeerDetailPanel";
 import { isWindows } from "@/lib/platform.ts";
+import { BirdDropDefault } from "@/modules/birddrop/BirdDrop";
 
 export const MainPage = () => {
     return (
@@ -54,11 +55,7 @@ const MainBody = () => {
                 )}
             >
                 <MainConnectionStatusSwitch />
-                {!features.disableNetworks && (
-                    <div className={"wails-no-draggable absolute inset-x-5 bottom-5"}>
-                        <MainExitNodeSwitcher />
-                    </div>
-                )}
+                <BirdDropDefault below={!features.disableNetworks && <MainExitNodeSwitcher />} />
             </div>
             {isAdvanced && (
                 <NavSectionProvider>

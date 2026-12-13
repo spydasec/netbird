@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -30,8 +31,15 @@ const EventBirdDropOffers = "netbird:birddrop:offers"
 // EventBirdDropTransfer carries a BirdDropTransfer for every progress step of a send or receive.
 const EventBirdDropTransfer = "netbird:birddrop:transfer"
 
+// EventBirdDropDropped carries the paths of files dropped on the main window.
+const EventBirdDropDropped = "netbird:birddrop:dropped"
+
 // birdDropSendTimeout matches the CLI's default wait for the peer to accept.
 const birdDropSendTimeout = 30 * time.Minute
+
+// maxBirdDropHistory bounds the in-memory transfer list; the oldest finished
+// entries go first.
+const maxBirdDropHistory = 200
 
 // maxBirdDropClipboardBytes matches the daemon's clipboard limit.
 const maxBirdDropClipboardBytes = 1 << 20
@@ -133,6 +141,7 @@ type BirdDrop struct {
 	mu        sync.Mutex
 	state     BirdDropState
 	transfers map[string]context.CancelFunc
+	history   []BirdDropTransfer
 	onNew     func(BirdDropOffer)
 	cancel    context.CancelFunc
 	closed    bool
@@ -356,7 +365,7 @@ func (b *BirdDrop) startSend(peer, name string, kind BirdDropKind, req *proto.Bi
 	}
 
 	t := BirdDropTransfer{ID: id, Direction: BirdDropSend, Peer: peer, Name: name, Kind: kind, State: BirdDropWaiting}
-	b.emit(EventBirdDropTransfer, t)
+	b.report(t)
 
 	go func() {
 		defer b.wg.Done()
@@ -370,7 +379,7 @@ func (b *BirdDrop) followSend(ctx context.Context, stream proto.DaemonService_Bi
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
-			b.emit(EventBirdDropTransfer, endedTransfer(ctx, t, err))
+			b.report(endedTransfer(ctx, t, err))
 			return
 		}
 		t.State = sendStateFromDaemon(ev.GetState())
@@ -380,7 +389,7 @@ func (b *BirdDrop) followSend(ctx context.Context, stream proto.DaemonService_Bi
 		if name := ev.GetName(); name != "" && t.Kind != BirdDropKindClipboard {
 			t.Name = name
 		}
-		b.emit(EventBirdDropTransfer, t)
+		b.report(t)
 		if isFinalTransferState(t.State) {
 			return
 		}
@@ -420,7 +429,7 @@ func (b *BirdDrop) Receive(_ context.Context, offerID, dest string) (string, err
 		State:     BirdDropRunning,
 		Total:     offer.Size,
 	}
-	b.emit(EventBirdDropTransfer, t)
+	b.report(t)
 
 	go func() {
 		defer b.wg.Done()
@@ -437,7 +446,7 @@ func (b *BirdDrop) followReceive(ctx context.Context, stream proto.DaemonService
 			return
 		}
 		if err != nil {
-			b.emit(EventBirdDropTransfer, endedTransfer(ctx, t, err))
+			b.report(endedTransfer(ctx, t, err))
 			return
 		}
 		switch ev.GetState() {
@@ -453,7 +462,7 @@ func (b *BirdDrop) followReceive(ctx context.Context, stream proto.DaemonService
 		default:
 			continue
 		}
-		b.emit(EventBirdDropTransfer, t)
+		b.report(t)
 		if t.State == BirdDropFailed {
 			return
 		}
@@ -642,6 +651,41 @@ func (b *BirdDrop) offer(id string) (BirdDropOffer, bool) {
 		}
 	}
 	return BirdDropOffer{ID: id}, false
+}
+
+func (b *BirdDrop) Transfers(_ context.Context) []BirdDropTransfer {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.history)
+}
+
+func (b *BirdDrop) ClearFinished(_ context.Context) []BirdDropTransfer {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.history = slices.DeleteFunc(b.history, func(t BirdDropTransfer) bool {
+		return isFinalTransferState(t.State)
+	})
+	return slices.Clone(b.history)
+}
+
+func (b *BirdDrop) report(t BirdDropTransfer) {
+	b.mu.Lock()
+	b.recordLocked(t)
+	b.mu.Unlock()
+	b.emit(EventBirdDropTransfer, t)
+}
+
+func (b *BirdDrop) recordLocked(t BirdDropTransfer) {
+	if i := slices.IndexFunc(b.history, func(h BirdDropTransfer) bool { return h.ID == t.ID }); i >= 0 {
+		b.history[i] = t
+		return
+	}
+	b.history = slices.Insert(b.history, 0, t)
+	for i := len(b.history) - 1; i >= 0 && len(b.history) > maxBirdDropHistory; i-- {
+		if isFinalTransferState(b.history[i].State) {
+			b.history = slices.Delete(b.history, i, i+1)
+		}
+	}
 }
 
 func (b *BirdDrop) emit(name string, data any) {

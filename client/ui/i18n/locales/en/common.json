@@ -1,4 +1,312 @@
 {
+    "birdDrop.title": {
+        "message": "Bird Drop",
+        "description": "Card and panel title. Bird Drop is the feature name; keep it untranslated."
+    },
+    "birdDrop.card.idle": {
+        "message": "Send files, folders, or clipboard text",
+        "description": "Bird Drop card subtitle when nothing is happening."
+    },
+    "birdDrop.card.sendOnly": {
+        "message": "Send only · receiving is off",
+        "description": "Bird Drop card subtitle when receiving is turned off."
+    },
+    "birdDrop.card.disconnected": {
+        "message": "Connect NetBird to send or receive",
+        "description": "Bird Drop card subtitle while NetBird is not connected."
+    },
+    "birdDrop.card.waitingForYou": {
+        "message": "Waiting for you: {count}",
+        "description": "Bird Drop card subtitle: number of incoming items waiting to be accepted."
+    },
+    "birdDrop.card.waitingForPeer": {
+        "message": "Waiting for {peer} to accept",
+        "description": "Bird Drop card subtitle: an outgoing item waits for the peer. {peer} is a device name."
+    },
+    "birdDrop.card.sending": {
+        "message": "Sending to {peer} · {percent}%",
+        "description": "Bird Drop card subtitle during one send. {peer} is a device name."
+    },
+    "birdDrop.card.receiving": {
+        "message": "Receiving from {peer} · {percent}%",
+        "description": "Bird Drop card subtitle during one receive. {peer} is a device name."
+    },
+    "birdDrop.card.many": {
+        "message": "Transfers: {count} · {percent}%",
+        "description": "Bird Drop card subtitle with several transfers running at once."
+    },
+    "birdDrop.panel.back": {
+        "message": "Back",
+        "description": "Accessible label of the button that closes the Bird Drop panel."
+    },
+    "birdDrop.panel.receiveOff": {
+        "message": "Receiving is off. Peers can't send you anything.",
+        "description": "Notice in the Bird Drop panel when receiving is turned off."
+    },
+    "birdDrop.panel.blocked": {
+        "message": "Your administrator turned off receiving.",
+        "description": "Notice in the Bird Drop panel when an administrator blocks receiving."
+    },
+    "birdDrop.panel.settings": {
+        "message": "Settings",
+        "description": "Button in the receiving-off notice that opens the Bird Drop settings."
+    },
+    "birdDrop.empty.title": {
+        "message": "Nothing here yet",
+        "description": "Empty Bird Drop panel heading."
+    },
+    "birdDrop.empty.body": {
+        "message": "Send a file, folder, or your clipboard to a peer. Anything sent to you waits here until you accept it.",
+        "description": "Empty Bird Drop panel text."
+    },
+    "birdDrop.empty.action": {
+        "message": "Send something",
+        "description": "Button in the empty Bird Drop panel that opens the send dialog."
+    },
+    "birdDrop.section.waiting": {
+        "message": "Waiting for you",
+        "description": "Bird Drop panel section: incoming items not yet accepted."
+    },
+    "birdDrop.section.active": {
+        "message": "In progress",
+        "description": "Bird Drop panel section: running transfers."
+    },
+    "birdDrop.section.finished": {
+        "message": "Finished",
+        "description": "Bird Drop panel section: ended transfers."
+    },
+    "birdDrop.action.send": {
+        "message": "Send",
+        "description": "Button: send the chosen item."
+    },
+    "birdDrop.action.clear": {
+        "message": "Clear",
+        "description": "Button: remove the finished transfers from the list."
+    },
+    "birdDrop.action.reject": {
+        "message": "Reject",
+        "description": "Button: refuse an incoming item."
+    },
+    "birdDrop.action.accept": {
+        "message": "Accept",
+        "description": "Button: accept an incoming file or folder."
+    },
+    "birdDrop.action.copyToClipboard": {
+        "message": "Copy to clipboard",
+        "description": "Button: accept incoming clipboard text."
+    },
+    "birdDrop.action.withdraw": {
+        "message": "Withdraw",
+        "description": "Button: take back an offer the peer has not accepted yet."
+    },
+    "birdDrop.action.cancel": {
+        "message": "Cancel",
+        "description": "Button: stop a transfer or close the send dialog."
+    },
+    "birdDrop.action.showInFolder": {
+        "message": "Show in folder",
+        "description": "Button: open the file manager at a received item."
+    },
+    "birdDrop.action.copyAgain": {
+        "message": "Copy again",
+        "description": "Button: put received clipboard text on the clipboard again."
+    },
+    "birdDrop.clipboardText": {
+        "message": "Clipboard text",
+        "description": "Name shown for clipboard text being sent or received."
+    },
+    "birdDrop.row.from": {
+        "message": "from",
+        "description": "Precedes the sending device name, as in 'from laptop'."
+    },
+    "birdDrop.row.to": {
+        "message": "to",
+        "description": "Precedes the receiving device name, as in 'to laptop'."
+    },
+    "birdDrop.row.sentTo": {
+        "message": "sent to",
+        "description": "Precedes the receiving device name of a finished send."
+    },
+    "birdDrop.row.waitingForAccept": {
+        "message": "waiting for them to accept",
+        "description": "An outgoing item the peer has not accepted yet."
+    },
+    "birdDrop.row.progress": {
+        "message": "{done} of {total}",
+        "description": "Bytes moved so far, e.g. '4 MB of 10 MB'."
+    },
+    "birdDrop.row.files": {
+        "message": "Files: {count}",
+        "description": "Number of files in a folder."
+    },
+    "birdDrop.row.copied": {
+        "message": "copied",
+        "description": "Received clipboard text was put on the clipboard."
+    },
+    "birdDrop.state.delivered": {
+        "message": "Delivered",
+        "description": "A send finished."
+    },
+    "birdDrop.state.rejected": {
+        "message": "Rejected",
+        "description": "The peer refused the item."
+    },
+    "birdDrop.state.timedOut": {
+        "message": "No answer",
+        "description": "The peer did not accept in time."
+    },
+    "birdDrop.state.withdrawn": {
+        "message": "Withdrawn",
+        "description": "You took the offer back before the peer accepted."
+    },
+    "birdDrop.state.canceled": {
+        "message": "Canceled",
+        "description": "The transfer was stopped."
+    },
+    "birdDrop.state.failed": {
+        "message": "Failed",
+        "description": "The transfer ended with an error."
+    },
+    "birdDrop.send.title": {
+        "message": "Send",
+        "description": "Send dialog heading."
+    },
+    "birdDrop.send.description": {
+        "message": "Nothing is sent until the peer accepts.",
+        "description": "Send dialog text."
+    },
+    "birdDrop.send.search": {
+        "message": "Search peers by name or IP",
+        "description": "Placeholder of the peer search box."
+    },
+    "birdDrop.send.noPeers": {
+        "message": "No peers match",
+        "description": "Shown when the peer list is empty."
+    },
+    "birdDrop.peer.offline": {
+        "message": "Offline",
+        "description": "Peer status in the send dialog."
+    },
+    "birdDrop.kind.file": {
+        "message": "File",
+        "description": "Send dialog choice: a file."
+    },
+    "birdDrop.kind.folder": {
+        "message": "Folder",
+        "description": "Send dialog choice: a folder."
+    },
+    "birdDrop.kind.clipboard": {
+        "message": "Clipboard",
+        "description": "Send dialog choice: clipboard text."
+    },
+    "birdDrop.send.dropFile": {
+        "message": "Drop or paste a file",
+        "description": "Drop area text for a file."
+    },
+    "birdDrop.send.dropFolder": {
+        "message": "Drop or paste a folder",
+        "description": "Drop area text for a folder."
+    },
+    "birdDrop.send.browse": {
+        "message": "Browse",
+        "description": "Button: open the system file picker."
+    },
+    "birdDrop.send.chooseFile": {
+        "message": "Choose a file to send",
+        "description": "Title of the file picker."
+    },
+    "birdDrop.send.chooseFolder": {
+        "message": "Choose a folder to send",
+        "description": "Title of the folder picker."
+    },
+    "birdDrop.send.pasted": {
+        "message": "pasted",
+        "description": "Marks an item that came from the clipboard."
+    },
+    "birdDrop.send.remove": {
+        "message": "Remove",
+        "description": "Accessible label: remove the chosen item."
+    },
+    "birdDrop.send.skipped": {
+        "message": "You copied {count} items. Bird Drop sends one at a time, so only {name} goes now. To send them together, put them in a folder.",
+        "description": "Note when several files were pasted or dropped. Bird Drop is the feature name; keep it untranslated."
+    },
+    "birdDrop.send.clipboardFrom": {
+        "message": "From your clipboard · characters: {count}",
+        "description": "Header above the clipboard text preview."
+    },
+    "birdDrop.send.clipboardEmpty": {
+        "message": "Your clipboard has no text.",
+        "description": "Shown when there is no clipboard text to send."
+    },
+    "birdDrop.send.readAgain": {
+        "message": "Read the clipboard again",
+        "description": "Accessible label of the refresh button."
+    },
+    "birdDrop.send.copiedPath": {
+        "message": "Your clipboard holds a copied file or folder, not text.",
+        "description": "Shown on the Clipboard choice when a file or folder was copied."
+    },
+    "birdDrop.send.sendAsFile": {
+        "message": "Send as a file",
+        "description": "Button: send the copied file."
+    },
+    "birdDrop.send.sendAsFolder": {
+        "message": "Send as a folder",
+        "description": "Button: send the copied folder."
+    },
+    "birdDrop.offer.titleFile": {
+        "message": "{peer} wants to send you a file",
+        "description": "Incoming window heading. {peer} is a device name."
+    },
+    "birdDrop.offer.titleFolder": {
+        "message": "{peer} wants to send you a folder",
+        "description": "Incoming window heading. {peer} is a device name."
+    },
+    "birdDrop.offer.titleClipboard": {
+        "message": "{peer} wants to send you clipboard text",
+        "description": "Incoming window heading. {peer} is a device name."
+    },
+    "birdDrop.offer.description": {
+        "message": "Nothing is downloaded until you accept.",
+        "description": "Incoming window text for files and folders."
+    },
+    "birdDrop.offer.descriptionClipboard": {
+        "message": "It replaces what is on your clipboard.",
+        "description": "Incoming window text for clipboard text."
+    },
+    "birdDrop.offer.saveTo": {
+        "message": "Save to",
+        "description": "Label before the folder an incoming item is saved in."
+    },
+    "birdDrop.offer.change": {
+        "message": "Change",
+        "description": "Button: pick another folder to save in."
+    },
+    "birdDrop.offer.chooseFolder": {
+        "message": "Choose where to save",
+        "description": "Title of the folder picker for an incoming item."
+    },
+    "birdDrop.error.sendTitle": {
+        "message": "Couldn't send",
+        "description": "Error dialog title."
+    },
+    "birdDrop.error.receiveTitle": {
+        "message": "Couldn't receive",
+        "description": "Error dialog title."
+    },
+    "birdDrop.error.rejectTitle": {
+        "message": "Couldn't reject",
+        "description": "Error dialog title."
+    },
+    "birdDrop.error.readTitle": {
+        "message": "Couldn't read the item",
+        "description": "Error dialog title when a file or folder can't be read."
+    },
+    "birdDrop.error.revealTitle": {
+        "message": "Couldn't open the folder",
+        "description": "Error dialog title."
+    },
     "tray.tooltip": {
         "message": "NetBird",
         "description": "Hover tooltip on the system-tray / menu-bar icon. Brand name — do not translate."
@@ -703,6 +1011,10 @@
         "message": "VNC",
         "description": "Settings tab label: VNC. Acronym — keep as-is."
     },
+    "settings.tabs.birdDrop": {
+        "message": "Bird Drop",
+        "description": "Settings tab label. Bird Drop is the feature name; keep it untranslated."
+    },
     "settings.tabs.advanced": {
         "message": "Advanced",
         "description": "Settings tab label: Advanced. Keep short."
@@ -1050,6 +1362,58 @@
     "settings.vnc.approval.help": {
         "message": "Show a prompt on this host that must be accepted before an incoming VNC connection is allowed.",
         "description": "Helper text for the VNC connection-approval toggle."
+    },
+    "settings.birdDrop.section.birdDrop": {
+        "message": "Bird Drop",
+        "description": "Section heading. Bird Drop is the feature name; keep it untranslated."
+    },
+    "settings.birdDrop.section.saving": {
+        "message": "Saving",
+        "description": "Section heading: where received items are saved."
+    },
+    "settings.birdDrop.section.receiving": {
+        "message": "Receiving",
+        "description": "Section heading: what happens when something arrives."
+    },
+    "settings.birdDrop.enable.label": {
+        "message": "Enable Bird Drop",
+        "description": "Toggle label. Bird Drop is the feature name; keep it untranslated."
+    },
+    "settings.birdDrop.enable.help": {
+        "message": "Let authorized peers send files, folders, and clipboard text to this host. You accept each one first. Sending works either way.",
+        "description": "Helper text for the Enable Bird Drop toggle."
+    },
+    "settings.birdDrop.saveDir.label": {
+        "message": "Save Received Files To",
+        "description": "Label of the save folder setting."
+    },
+    "settings.birdDrop.saveDir.help": {
+        "message": "Files and folders you accept go here.",
+        "description": "Helper text for the save folder setting."
+    },
+    "settings.birdDrop.saveDir.change": {
+        "message": "Change",
+        "description": "Button: pick another save folder."
+    },
+    "settings.birdDrop.saveDir.choose": {
+        "message": "Choose where to save received files",
+        "description": "Title of the folder picker."
+    },
+    "settings.birdDrop.ask.label": {
+        "message": "Ask Where to Save Each Time",
+        "description": "Toggle label."
+    },
+    "settings.birdDrop.ask.help": {
+        "message": "Pick a folder every time you accept something.",
+        "description": "Helper text for the ask-each-time toggle."
+    },
+    "settings.birdDrop.popup.label": {
+        "message": "Open a Window When Something Arrives",
+        "description": "Toggle label."
+    },
+    "settings.birdDrop.popup.help": {
+        "message": "Shows the accept window right away. When off, you get a desktop notification and a badge on Bird Drop.",
+        "description": "Helper text for the pop-up toggle."
     },
     "settings.advanced.section.interface": {
         "message": "Interface",

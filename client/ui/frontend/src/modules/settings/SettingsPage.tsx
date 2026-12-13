@@ -14,6 +14,7 @@ import { SettingsSecurity, securityTabHasControls } from "@/modules/settings/Set
 import { ProfilesTab } from "@/modules/profiles/ProfilesTab.tsx";
 import { SettingsSSH, sshTabHasControls } from "@/modules/settings/SettingsSSH.tsx";
 import { SettingsVNC } from "@/modules/settings/SettingsVNC.tsx";
+import { SettingsBirdDrop } from "@/modules/settings/SettingsBirdDrop.tsx";
 import { SettingsAdvanced } from "@/modules/settings/SettingsAdvanced.tsx";
 import { SettingsTroubleshooting } from "@/modules/settings/SettingsTroubleshooting.tsx";
 import { SettingsAbout } from "@/modules/settings/SettingsAbout.tsx";
@@ -29,6 +30,7 @@ const enum Tab {
     Profiles = "profiles",
     SSH = "ssh",
     VNC = "vnc",
+    BirdDrop = "birddrop",
     Advanced = "advanced",
     Troubleshooting = "troubleshooting",
     About = "about",
@@ -43,6 +45,7 @@ const CONFIG_TABS: ReadonlySet<Tab> = new Set([
     Tab.Security,
     Tab.SSH,
     Tab.VNC,
+    Tab.BirdDrop,
     Tab.Advanced,
 ]);
 
@@ -53,6 +56,7 @@ const TAB_CONTENT: Record<Tab, ReactNode> = {
     [Tab.Profiles]: <ProfilesTab />,
     [Tab.SSH]: <SettingsSSH />,
     [Tab.VNC]: <SettingsVNC />,
+    [Tab.BirdDrop]: <SettingsBirdDrop />,
     [Tab.Advanced]: <SettingsAdvanced />,
     [Tab.Troubleshooting]: <SettingsTroubleshooting />,
     [Tab.About]: <SettingsAbout />,
@@ -80,6 +84,7 @@ export const SettingsPage = () => {
             [Tab.Profiles]: !features.disableProfiles,
             [Tab.SSH]: (mdm.allowServerSSH ?? editable) && sshTabHasControls(mdm),
             [Tab.VNC]: mdm.allowServerVNC ?? editable,
+            [Tab.BirdDrop]: editable,
             [Tab.Advanced]: editable,
             [Tab.Troubleshooting]: true,
             [Tab.About]: true,
