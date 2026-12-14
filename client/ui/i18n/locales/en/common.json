@@ -391,6 +391,198 @@
         "message": "Start again",
         "description": "Button: start a new link."
     },
+    "birdDrop.web.loading": {
+        "message": "Loading",
+        "description": "Bird Drop link page in a browser: Spinner label while the page loads."
+    },
+    "birdDrop.web.goneTitle": {
+        "message": "This link is not working",
+        "description": "Bird Drop link page in a browser: Title when the link stopped or the address is wrong."
+    },
+    "birdDrop.web.goneBody": {
+        "message": "It may have stopped, or the address is wrong. Ask for a new link.",
+        "description": "Bird Drop link page in a browser: Explains a link that does not work."
+    },
+    "birdDrop.web.lockedTitle": {
+        "message": "Locked",
+        "description": "Bird Drop link page in a browser: Title after too many wrong PINs."
+    },
+    "birdDrop.web.lockedBody": {
+        "message": "Too many wrong PINs. Ask {name} for a new PIN, then reload this page.",
+        "description": "Bird Drop link page in a browser: Explains the PIN lock; {name} is the computer."
+    },
+    "birdDrop.web.sendTo": {
+        "message": "Send to {name}",
+        "description": "Bird Drop link page in a browser: Title; {name} is the computer that receives."
+    },
+    "birdDrop.web.openFrom": {
+        "message": "Open from {name}",
+        "description": "Bird Drop link page in a browser: PIN screen title when downloading; {name} is the computer."
+    },
+    "birdDrop.web.pinBody": {
+        "message": "Enter the PIN shown on {name}.",
+        "description": "Bird Drop link page in a browser: Asks for the PIN; {name} is the computer."
+    },
+    "birdDrop.web.pin": {
+        "message": "PIN",
+        "description": "Bird Drop link page in a browser: Label of the PIN field."
+    },
+    "birdDrop.web.wrongPin": {
+        "message": "Wrong PIN. Try again.",
+        "description": "Bird Drop link page in a browser: Shown after a wrong PIN."
+    },
+    "birdDrop.web.continue": {
+        "message": "Continue",
+        "description": "Bird Drop link page in a browser: Button: submit the PIN."
+    },
+    "birdDrop.web.file": {
+        "message": "File",
+        "description": "Bird Drop link page in a browser: Tab: send a file."
+    },
+    "birdDrop.web.text": {
+        "message": "Text",
+        "description": "Bird Drop link page in a browser: Tab: send text."
+    },
+    "birdDrop.web.chooseFile": {
+        "message": "Choose a file",
+        "description": "Bird Drop link page in a browser: Button: pick a file to send."
+    },
+    "birdDrop.web.chooseFileHint": {
+        "message": "A photo, video or any file",
+        "description": "Bird Drop link page in a browser: Hint under Choose a file."
+    },
+    "birdDrop.web.textPlaceholder": {
+        "message": "Type or paste text",
+        "description": "Bird Drop link page in a browser: Placeholder of the text field."
+    },
+    "birdDrop.web.textTooLong": {
+        "message": "The text is too long. The limit is 1 MB.",
+        "description": "Bird Drop link page in a browser: Shown when the text is over the limit."
+    },
+    "birdDrop.web.remove": {
+        "message": "Remove",
+        "description": "Bird Drop link page in a browser: Button: remove the chosen file."
+    },
+    "birdDrop.web.send": {
+        "message": "Send",
+        "description": "Bird Drop link page in a browser: Button: send the item."
+    },
+    "birdDrop.web.waitingTitle": {
+        "message": "Waiting for {name} to accept…",
+        "description": "Bird Drop link page in a browser: Title while waiting; {name} is the computer."
+    },
+    "birdDrop.web.waitingBody": {
+        "message": "Ask {name} to accept on their computer.",
+        "description": "Bird Drop link page in a browser: Hint while waiting; {name} is the computer."
+    },
+    "birdDrop.web.cancel": {
+        "message": "Cancel",
+        "description": "Bird Drop link page in a browser: Button: stop sending."
+    },
+    "birdDrop.web.sendingTitle": {
+        "message": "Sending to {name}",
+        "description": "Bird Drop link page in a browser: Title during the upload."
+    },
+    "birdDrop.web.sendingBody": {
+        "message": "Keep this page open until it finishes.",
+        "description": "Bird Drop link page in a browser: Hint during the upload."
+    },
+    "birdDrop.web.progress": {
+        "message": "{sent} of {total}",
+        "description": "Bird Drop link page in a browser: Upload progress, as in '1.8 MB of 2.9 MB'."
+    },
+    "birdDrop.web.sent": {
+        "message": "Sent",
+        "description": "Bird Drop link page in a browser: Title after sending."
+    },
+    "birdDrop.web.sentFile": {
+        "message": "{name} received your file.",
+        "description": "Bird Drop link page in a browser: Shown after a file was sent."
+    },
+    "birdDrop.web.sentText": {
+        "message": "{name} received your text.",
+        "description": "Bird Drop link page in a browser: Shown after text was sent."
+    },
+    "birdDrop.web.sendMore": {
+        "message": "Send more",
+        "description": "Bird Drop link page in a browser: Button: send another item."
+    },
+    "birdDrop.web.declinedTitle": {
+        "message": "Declined",
+        "description": "Bird Drop link page in a browser: Title when the computer declined the item."
+    },
+    "birdDrop.web.declinedBody": {
+        "message": "{name} declined it.",
+        "description": "Bird Drop link page in a browser: Explains a declined item."
+    },
+    "birdDrop.web.canceledTitle": {
+        "message": "Canceled",
+        "description": "Bird Drop link page in a browser: Title when the item was canceled."
+    },
+    "birdDrop.web.failedTitle": {
+        "message": "Not sent",
+        "description": "Bird Drop link page in a browser: Title when sending failed."
+    },
+    "birdDrop.web.lostTitle": {
+        "message": "Connection lost",
+        "description": "Bird Drop link page in a browser: Title when the page lost the computer."
+    },
+    "birdDrop.web.lostBody": {
+        "message": "The connection to {name} was lost. It may have closed the link.",
+        "description": "Bird Drop link page in a browser: Explains a lost connection."
+    },
+    "birdDrop.web.tryAgain": {
+        "message": "Try again",
+        "description": "Bird Drop link page in a browser: Button: go back and send again."
+    },
+    "birdDrop.web.offline": {
+        "message": "Could not reach the computer. Check that NetBird is connected.",
+        "description": "Bird Drop link page in a browser: Shown when a request cannot reach the computer."
+    },
+    "birdDrop.web.error": {
+        "message": "Something went wrong. Try again.",
+        "description": "Bird Drop link page in a browser: Generic error."
+    },
+    "birdDrop.web.nothingShared": {
+        "message": "{name} has not shared anything yet",
+        "description": "Bird Drop link page in a browser: Title when nothing is shared."
+    },
+    "birdDrop.web.checkAgain": {
+        "message": "Check again",
+        "description": "Bird Drop link page in a browser: Button: reload what is shared."
+    },
+    "birdDrop.web.sharedFile": {
+        "message": "{name} shared a file",
+        "description": "Bird Drop link page in a browser: Title of the download page."
+    },
+    "birdDrop.web.sharedFolder": {
+        "message": "{name} shared a folder",
+        "description": "Bird Drop link page in a browser: Title of the download page for a folder."
+    },
+    "birdDrop.web.sharedText": {
+        "message": "{name} shared text",
+        "description": "Bird Drop link page in a browser: Title of the page that shows shared text."
+    },
+    "birdDrop.web.shareBody": {
+        "message": "The link works while {name} keeps it open.",
+        "description": "Bird Drop link page in a browser: Hint on the download page."
+    },
+    "birdDrop.web.zipNote": {
+        "message": "The folder downloads as a zip file.",
+        "description": "Bird Drop link page in a browser: Note under a shared folder."
+    },
+    "birdDrop.web.download": {
+        "message": "Download",
+        "description": "Bird Drop link page in a browser: Button: download the shared item."
+    },
+    "birdDrop.web.copy": {
+        "message": "Copy",
+        "description": "Bird Drop link page in a browser: Button: copy the shared text."
+    },
+    "birdDrop.web.copied": {
+        "message": "Copied",
+        "description": "Bird Drop link page in a browser: Shown after copying."
+    },
     "tray.tooltip": {
         "message": "NetBird",
         "description": "Hover tooltip on the system-tray / menu-bar icon. Brand name — do not translate."
