@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 )
@@ -22,33 +23,53 @@ const maxLinkNameBytes = 255
 var errLinkBadName = errors.New("the file name is not allowed")
 
 var windowsReserved = map[string]bool{
-	"CON": true, "PRN": true, "AUX": true, "NUL": true,
-	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
-	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
-	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
-	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+	"CON": true, "PRN": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true,
 }
+var autoReadNames = map[string]bool{"desktop.ini": true, "autorun.inf": true, "thumbs.db": true}
 
 func validLinkName(name string) error {
 	if name == "" || len(name) > maxLinkNameBytes || !utf8.ValidString(name) {
 		return errLinkBadName
 	}
-	if name == "." || name == ".." || strings.ContainsAny(name, `/\:*?"<>|`) {
+	if strings.ContainsAny(name, `/\:*?"<>|`) || strings.HasPrefix(name, ".") {
 		return errLinkBadName
 	}
-	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+	if strings.TrimSpace(name) != name || strings.HasSuffix(name, ".") || strings.Contains(name, "   ") {
 		return errLinkBadName
 	}
 	for _, r := range name {
-		if unicode.IsControl(r) {
+		if !nameRuneAllowed(r) {
 			return errLinkBadName
 		}
 	}
-	stem, _, _ := strings.Cut(name, ".")
-	if windowsReserved[strings.ToUpper(strings.TrimSpace(stem))] {
+	if autoReadNames[strings.ToLower(name)] || isWindowsDevice(name) {
 		return errLinkBadName
 	}
 	return nil
+}
+
+// nameRuneAllowed refuses control, format (bidi, zero-width) and separator
+// characters, which can disguise a name, for example its real extension.
+func nameRuneAllowed(r rune) bool {
+	if r == ' ' {
+		return true
+	}
+	return !unicode.IsControl(r) && !unicode.In(r, unicode.Cf, unicode.Zs, unicode.Zl, unicode.Zp)
+}
+
+func isWindowsDevice(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	stem = strings.ToUpper(strings.TrimSpace(stem))
+	if windowsReserved[stem] {
+		return true
+	}
+	for _, prefix := range []string{"COM", "LPT"} {
+		rest, ok := strings.CutPrefix(stem, prefix)
+		if ok && utf8.RuneCountInString(rest) == 1 && strings.ContainsAny(rest, "0123456789¹²³") {
+			return true
+		}
+	}
+	return false
 }
 
 func writeLinkUpload(dir, name string, body io.Reader, size int64, progress func(int64)) (string, error) {
@@ -57,14 +78,14 @@ func writeLinkUpload(dir, name string, body io.Reader, size int64, progress func
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", fmt.Errorf("open %s: %w", dir, err)
+		return "", fmt.Errorf("open save folder: %w", err)
 	}
 	defer root.Close()
 
 	part := ".birddrop-link-" + newTransferID() + ".part"
 	f, err := root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return "", fmt.Errorf("create file in %s: %w", dir, err)
+		return "", fmt.Errorf("create file: %w", err)
 	}
 	err = copyExactly(f, body, size, progress)
 	if cerr := f.Close(); err == nil && cerr != nil {
@@ -122,51 +143,73 @@ func (p *progressWriter) flush() {
 	}
 }
 
+// commitLinkPart gives the part file its final name without ever replacing an
+// existing file.
 func commitLinkPart(root *os.Root, part, name string) (string, error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
+	linked := true
 	for i := 0; i < 1000; i++ {
 		candidate := name
 		if i > 0 {
 			candidate = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 		}
-		err := root.Link(part, candidate)
-		if err == nil {
-			_ = root.Remove(part)
-			return candidate, nil
+		var err error
+		if linked {
+			if err = root.Link(part, candidate); err != nil && !errors.Is(err, fs.ErrExist) {
+				// No hard links on this file system (FAT, some shares): copy instead.
+				linked = false
+			}
+		}
+		if !linked {
+			err = copyToNew(root, part, candidate)
 		}
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
-		// Some file systems have no hard links; check, then rename.
-		if _, serr := root.Lstat(candidate); serr == nil {
-			continue
-		} else if !errors.Is(serr, fs.ErrNotExist) {
-			return "", serr
-		}
-		if err := root.Rename(part, candidate); err != nil {
+		if err != nil {
 			return "", err
 		}
+		_ = root.Remove(part)
 		return candidate, nil
 	}
 	return "", errors.New("no free name for the received file")
 }
 
-func zipFolder(ctx context.Context, w io.Writer, dir string) error {
-	root, err := os.OpenRoot(dir)
+func copyToNew(root *os.Root, from, to string) error {
+	src, err := root.Open(from)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer src.Close()
+	dst, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = root.Remove(to)
+	}
+	return err
+}
 
+func zipFolder(ctx context.Context, w io.Writer, root *os.Root, base string) error {
 	zw := zip.NewWriter(w)
-	base := filepath.Base(dir)
-	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if strings.ContainsAny(p, `\:`) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if !d.Type().IsRegular() {
 			return nil
@@ -180,15 +223,14 @@ func zipFolder(ctx context.Context, w io.Writer, dir string) error {
 }
 
 func addZipFile(zw *zip.Writer, root *os.Root, name, entry string) error {
-	f, err := root.Open(name)
+	f, info, err := openRegular(root, name)
 	if err != nil {
+		if errors.Is(err, errNotRegular) {
+			return nil
+		}
 		return err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
 	hdr, err := zip.FileInfoHeader(info)
 	if err != nil {
 		return err
@@ -199,8 +241,27 @@ func addZipFile(zw *zip.Writer, root *os.Root, name, entry string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, f)
+	_, err = io.Copy(out, io.LimitReader(f, info.Size()))
 	return err
+}
+
+var errNotRegular = errors.New("not a regular file")
+
+func openRegular(root *os.Root, name string) (*os.File, os.FileInfo, error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil, errNotRegular
+	}
+	return f, info, nil
 }
 
 func attachment(name string) string {

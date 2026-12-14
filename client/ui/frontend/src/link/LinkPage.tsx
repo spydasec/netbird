@@ -3,6 +3,7 @@ import {
     CheckIcon,
     CopyIcon,
     DownloadIcon,
+    ExternalLinkIcon,
     FileIcon,
     FolderIcon,
     ImagePlusIcon,
@@ -15,6 +16,7 @@ import {
 import { Button } from "@/components/buttons/Button";
 import { cn } from "@/lib/cn";
 import { formatBytes } from "@/lib/formatters";
+import { webLink } from "@/lib/weblink";
 import NetBirdIcon from "@/assets/logos/netbird.svg";
 import {
     cancelOffer,
@@ -559,7 +561,27 @@ const ShareScreen = ({ info, onReload }: { info: LinkInfo | null; onReload: () =
 
     if (!share) {
         return (
-            <Page footer={<CopyButton text={text} />}>
+            <Page
+                footer={
+                    <div className={"flex gap-3"}>
+                        <CopyButton text={text} variant={webLink(text) ? "secondary" : "primary"} />
+                        {webLink(text) && (
+                            <a
+                                href={webLink(text)}
+                                target={"_blank"}
+                                rel={"noopener noreferrer"}
+                                className={cn(
+                                    "flex w-full items-center justify-center gap-2 rounded-md py-3.5 text-base font-medium",
+                                    "bg-netbird text-white transition-colors hover:bg-netbird-500",
+                                )}
+                            >
+                                <ExternalLinkIcon size={18} aria-hidden={"true"} />
+                                {t("birdDrop.web.open")}
+                            </a>
+                        )}
+                    </div>
+                }
+            >
                 <Title sub={t("birdDrop.web.shareBody", { name })}>
                     {t("birdDrop.web.sharedText", { name })}
                 </Title>
@@ -647,7 +669,7 @@ const copyText = async (text: string) => {
     if (!ok) throw new Error("copy refused");
 };
 
-const CopyButton = ({ text }: { text: string }) => {
+const CopyButton = ({ text, variant }: { text: string; variant?: "primary" | "secondary" }) => {
     const [copied, setCopied] = useState(false);
     useEffect(() => {
         if (!copied) return;
@@ -656,6 +678,7 @@ const CopyButton = ({ text }: { text: string }) => {
     }, [copied]);
     return (
         <BigButton
+            variant={variant}
             onClick={() =>
                 copyText(text)
                     .then(() => setCopied(true))
@@ -776,7 +799,7 @@ const ItemCard = ({ tab, file, text }: { tab: Tab; file: File | null; text: stri
     return (
         <p
             className={
-                "line-clamp-4 rounded-lg border border-nb-gray-900 bg-nb-gray-940 px-3 py-2.5 text-sm break-words whitespace-pre-wrap text-nb-gray-100"
+                "line-clamp-4 rounded-lg border border-nb-gray-900 bg-nb-gray-940 px-3 py-2.5 text-sm wrap-break-word whitespace-pre-wrap text-nb-gray-100"
             }
         >
             {text}

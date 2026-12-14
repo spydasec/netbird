@@ -150,3 +150,5 @@ export const accept = async (offer: Offer, folder?: string, title?: string): Pro
 
 export const reject = (offer: Offer) =>
     offer.viaLink ? BirdDropLink.Reject(offer.id) : BirdDrop.Reject(offer.id);
+
+export const visibleName = (name: string): string => name.replace(/\p{Cf}/gu, "");

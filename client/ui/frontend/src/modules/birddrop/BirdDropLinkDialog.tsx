@@ -42,6 +42,7 @@ export const BirdDropLinkDialog = ({ onClose }: { onClose: () => void }) => {
     const [mode, setMode] = useState<Mode>("receive");
     const [kind, setKind] = useState<BirdDropKind>(BirdDropKind.BirdDropKindFile);
     const [clip, setClip] = useState<BirdDropClipboard | null>(null);
+    const [pasted, setPasted] = useState<{ path: string; skipped: number } | null>(null);
     const [failed, setFailed] = useState(false);
     const [wasRunning, setWasRunning] = useState(false);
     const [showQr, setShowQr] = useState(true);
@@ -96,17 +97,48 @@ export const BirdDropLinkDialog = ({ onClose }: { onClose: () => void }) => {
         [run],
     );
 
-    const shareClipboard = useCallback(async () => {
-        const c = await BirdDrop.ReadClipboard();
-        setClip(c);
-        await run(
-            () =>
-                c.text && !c.paths?.length
-                    ? BirdDropLink.ShareText(c.text)
-                    : BirdDropLink.ClearShare(),
-            "birdDrop.error.readTitle",
-        );
-    }, [run]);
+    const shareClipboard = useCallback(
+        async (read?: BirdDropClipboard, publish = false) => {
+            const c = read ?? (await BirdDrop.ReadClipboard());
+            setClip(c);
+            await run(
+                () =>
+                    publish && c.text && !c.paths?.length
+                        ? BirdDropLink.ShareText(c.text)
+                        : BirdDropLink.ClearShare(),
+                "birdDrop.error.readTitle",
+            );
+        },
+        [run],
+    );
+
+    const sharePaths = useCallback(
+        (paths: BirdDropPath[], wasPasted: boolean) => {
+            setKind(paths[0].kind);
+            setPasted(wasPasted ? { path: paths[0].path, skipped: paths.length - 1 } : null);
+            void share(paths[0].path);
+        },
+        [share],
+    );
+
+    useEffect(() => {
+        if (mode !== "share" || !link.running) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v") return;
+            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+                return;
+            e.preventDefault();
+            BirdDrop.ReadClipboard()
+                .then((c) => {
+                    if (c.paths?.length) return sharePaths(c.paths, true);
+                    setKind(BirdDropKind.BirdDropKindClipboard);
+                    return shareClipboard(c, true);
+                })
+                .catch((err: unknown) => console.warn("[BirdDrop] paste failed", err));
+        };
+        globalThis.addEventListener("keydown", onKey);
+        return () => globalThis.removeEventListener("keydown", onKey);
+    }, [mode, link.running, sharePaths, shareClipboard]);
 
     useEffect(
         () =>
@@ -114,19 +146,17 @@ export const BirdDropLinkDialog = ({ onClose }: { onClose: () => void }) => {
                 const files = e.data ?? [];
                 if (mode !== "share" || files.length === 0) return;
                 BirdDrop.Describe(files[0])
-                    .then((p) => {
-                        setKind(p.kind);
-                        return share(p.path);
-                    })
+                    .then((p) => sharePaths([p], false))
                     .catch((err: unknown) =>
                         errorDialogFor(t("birdDrop.error.readTitle"), err).catch(console.error),
                     );
             }),
-        [mode, share, t],
+        [mode, sharePaths, t],
     );
 
     const changeKind = (k: BirdDropKind) => {
         setKind(k);
+        setPasted(null);
         void run(() => BirdDropLink.ClearShare(), "birdDrop.error.readTitle");
         if (k === BirdDropKind.BirdDropKindClipboard) {
             shareClipboard().catch((err: unknown) =>
@@ -145,15 +175,10 @@ export const BirdDropLinkDialog = ({ onClose }: { onClose: () => void }) => {
                 k === BirdDropKind.BirdDropKindFolder
                     ? await BirdDrop.ChooseFolder(title)
                     : await BirdDrop.ChooseFile(title);
-            if (p.path) await share(p.path);
+            if (p.path) sharePaths([p], false);
         } catch (err) {
             await errorDialogFor(t("birdDrop.error.readTitle"), err);
         }
-    };
-
-    const useClipboardPaths = (paths: BirdDropPath[]) => {
-        setKind(paths[0].kind);
-        void share(paths[0].path);
     };
 
     const hasShare = !!link.share || !!link.shareText;
@@ -205,7 +230,14 @@ export const BirdDropLinkDialog = ({ onClose }: { onClose: () => void }) => {
                                         console.warn("[BirdDrop] read clipboard", err),
                                     )
                                 }
-                                onUsePaths={useClipboardPaths}
+                                pasted={pasted}
+                                onShareText={() =>
+                                    void run(
+                                        () => BirdDropLink.ShareText(clip?.text ?? ""),
+                                        "birdDrop.error.readTitle",
+                                    )
+                                }
+                                onUsePaths={(paths) => sharePaths(paths, true)}
                             />
                         </>
                     )}
@@ -270,29 +302,60 @@ const ShareContent = ({
     link,
     kind,
     clip,
+    pasted,
     onBrowse,
     onClear,
     onRefresh,
+    onShareText,
     onUsePaths,
 }: {
     link: BirdDropLinkState;
     kind: BirdDropKind;
     clip: BirdDropClipboard | null;
+    pasted: { path: string; skipped: number } | null;
     onBrowse: (k: PathKind) => void;
     onClear: () => void;
     onRefresh: () => void;
+    onShareText: () => void;
     onUsePaths: (paths: BirdDropPath[]) => void;
 }) => {
+    const { t } = useTranslation();
     if (link.share) {
+        const p = pasted?.path === link.share.path ? pasted : null;
         return (
-            <PickedItem
-                picked={{ path: link.share, pasted: false, skipped: 0 }}
-                onClear={onClear}
-            />
+            <>
+                <PickedItem
+                    picked={{ path: link.share, pasted: !!p, skipped: p?.skipped ?? 0 }}
+                    onClear={onClear}
+                />
+                {!!p?.skipped && (
+                    <p className={"-mt-2 ps-1 text-xs leading-snug text-nb-gray-400"}>
+                        {t("birdDrop.send.skipped", {
+                            count: p.skipped + 1,
+                            name: link.share.name,
+                        })}
+                    </p>
+                )}
+            </>
         );
     }
     if (kind === BirdDropKind.BirdDropKindClipboard) {
-        return <ClipboardContent clip={clip} onRefresh={onRefresh} onUsePaths={onUsePaths} />;
+        const unshared = !!clip?.text && !clip.paths?.length && !link.shareText;
+        return (
+            <>
+                <ClipboardContent clip={clip} onRefresh={onRefresh} onUsePaths={onUsePaths} />
+                {unshared && (
+                    <Button
+                        variant={"secondary"}
+                        size={"xs"}
+                        className={"-mt-2 self-end"}
+                        onClick={onShareText}
+                    >
+                        {t("birdDrop.link.shareText")}
+                    </Button>
+                )}
+            </>
+        );
     }
     return <DropZone kind={kind as PathKind} onBrowse={onBrowse} />;
 };

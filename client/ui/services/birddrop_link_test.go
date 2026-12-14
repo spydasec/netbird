@@ -29,7 +29,11 @@ type linkDaemon struct {
 	proto.UnimplementedDaemonServiceServer
 }
 
-func (linkDaemon) Status(context.Context, *proto.StatusRequest) (*proto.StatusResponse, error) {
+func (linkDaemon) Status(_ context.Context, req *proto.StatusRequest) (*proto.StatusResponse, error) {
+	// Like the real daemon, the peer list and local address come only on request.
+	if !req.GetGetFullPeerStatus() {
+		return &proto.StatusResponse{Status: "Connected"}, nil
+	}
 	return &proto.StatusResponse{FullStatus: &proto.FullStatus{
 		LocalPeerState: &proto.LocalPeerState{IP: "127.0.0.1/8", Fqdn: "shab.netbird.cloud"},
 		Peers:          []*proto.PeerState{{IP: "127.0.0.1", Fqdn: "nb-phone.netbird.cloud"}},
@@ -89,8 +93,16 @@ func newLinkHarness(t *testing.T, share bool) *linkHarness {
 
 func (h *linkHarness) do(t *testing.T, method, path string, body io.Reader) *http.Response {
 	t.Helper()
+	return h.doWith(t, method, path, body, nil)
+}
+
+func (h *linkHarness) doWith(t *testing.T, method, path string, body io.Reader, header map[string]string) *http.Response {
+	t.Helper()
 	req, err := http.NewRequest(method, h.base+path, body)
 	require.NoError(t, err)
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
 	resp, err := h.client.Do(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -101,7 +113,7 @@ func (h *linkHarness) postJSON(t *testing.T, path string, v any) *http.Response 
 	t.Helper()
 	b, err := json.Marshal(v)
 	require.NoError(t, err)
-	return h.do(t, http.MethodPost, path, bytes.NewReader(b))
+	return h.doWith(t, http.MethodPost, path, bytes.NewReader(b), map[string]string{"Content-Type": "application/json"})
 }
 
 func (h *linkHarness) noPIN(t *testing.T) {
@@ -323,7 +335,7 @@ func TestBirdDropLinkText(t *testing.T) {
 func TestBirdDropLinkLimitsWaitingUploads(t *testing.T) {
 	h := newLinkHarness(t, false)
 	h.noPIN(t)
-	for i := 0; i < birdDropLinkMaxPending; i++ {
+	for i := 0; i < birdDropLinkMaxOpen; i++ {
 		h.offer(t, "a.txt", 1, "file")
 	}
 	resp := h.postJSON(t, "/api/offers", map[string]any{"name": "a.txt", "size": 1, "kind": "file"})
@@ -412,10 +424,12 @@ func TestBirdDropLinkShareTextNeedsPIN(t *testing.T) {
 }
 
 func TestValidLinkName(t *testing.T) {
-	for _, ok := range []string{"IMG_4821.HEIC", "report 2026.pdf", ".hidden", "naïve.txt"} {
+	for _, ok := range []string{"IMG_4821.HEIC", "report 2026.pdf", "naïve.txt", "two  spaces.txt", "COM10.txt"} {
 		assert.NoError(t, validLinkName(ok), "%q is allowed", ok)
 	}
-	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "a:b", "nul", "Com1.log", "trail.", "trail ", "tab\tname", strings.Repeat("a", 256)} {
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "a:b", "nul", "Com1.log", "trail.", "trail ", "tab\tname", strings.Repeat("a", 256),
+		".hidden", " lead", "invoice\u202Efdp.exe", "zero\u200Bwidth", "nb\u00A0space",
+		"photo.jpg   .exe", "CONIN$", "conout$.txt", "COM\u00B9.txt", "LPT0", "Desktop.ini", "autorun.inf"} {
 		assert.Error(t, validLinkName(bad), "%q is refused", bad)
 	}
 }

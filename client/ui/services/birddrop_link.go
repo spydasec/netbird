@@ -13,11 +13,13 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -31,9 +33,19 @@ const (
 	// birdDropLinkPort matches the port management opens for Bird Drop groups.
 	birdDropLinkPort = 47475
 	birdDropLinkIdle = 15 * time.Minute
-	// birdDropLinkMaxPending bounds uploads waiting for an answer at once.
-	birdDropLinkMaxPending = 3
-	birdDropLinkPINTries   = 5
+	// birdDropLinkMaxOpen bounds uploads waiting or running at once.
+	birdDropLinkMaxOpen  = 3
+	birdDropLinkPINTries = 5
+	// birdDropLinkMaxSize matches the limit for transfers between peers.
+	birdDropLinkMaxSize = 64 << 30
+	// An accepted upload that has not started by then is dropped.
+	birdDropLinkStartWait = 2 * time.Minute
+	// Finished offers stay this long so a reconnecting page still sees the result.
+	birdDropLinkKeepDone  = 30 * time.Second
+	birdDropLinkMaxOffers = 32
+	// birdDropLinkOfferRate bounds new offers per minute, each of which can
+	// open a window on the desktop.
+	birdDropLinkOfferRate = 10
 )
 
 var (
@@ -42,6 +54,8 @@ var (
 	errBirdDropLinkNoOffer  = errors.New("that upload is no longer waiting")
 	errBirdDropLinkNoFolder = errors.New("choose a folder to save into")
 	errBirdDropLinkNoShare  = errors.New("choose something to share")
+	errBirdDropLinkNoSpace  = errors.New("there is not enough free space in the save folder")
+	errBirdDropLinkBlocked  = errors.New("your NetBird administrator turned Bird Drop off for this computer")
 )
 
 type BirdDropLinkMode string
@@ -84,14 +98,35 @@ func (s linkOfferState) String() string {
 func (s linkOfferState) finished() bool { return s >= linkRejected }
 
 type linkOffer struct {
-	offer      BirdDropOffer
-	state      linkOfferState
-	dest       string
-	transferID string
-	message    string
-	savedAs    string
-	// changed is closed and replaced on every state change, waking event streams.
-	changed chan struct{}
+	offer        BirdDropOffer
+	state        linkOfferState
+	dest         string
+	transferID   string
+	message      string
+	public       string
+	savedAs      string
+	ownerSession string
+	ownerIP      netip.Addr
+	expiry       *time.Timer
+	changed      chan struct{}
+}
+
+type linkShare struct {
+	desc BirdDropPath
+	file *os.File
+	root *os.Root
+}
+
+func (s *linkShare) close() {
+	if s == nil {
+		return
+	}
+	if s.file != nil {
+		_ = s.file.Close()
+	}
+	if s.root != nil {
+		_ = s.root.Close()
+	}
 }
 
 func (o *linkOffer) setLocked(s linkOfferState) {
@@ -101,24 +136,33 @@ func (o *linkOffer) setLocked(s linkOfferState) {
 }
 
 type BirdDropLink struct {
-	conn    DaemonConn
-	emitter Emitter
-	desktop BirdDropDesktop
-	web     fs.FS
-	report  func(BirdDropTransfer)
-	onNew   func(BirdDropOffer)
-	port    int
-	listen  func(network, addr string) (net.Listener, error)
-	now     func() time.Time
+	conn      DaemonConn
+	emitter   Emitter
+	desktop   BirdDropDesktop
+	web       fs.FS
+	report    func(BirdDropTransfer)
+	onNew     func(BirdDropOffer)
+	port      int
+	listen    func(network, addr string) (net.Listener, error)
+	now       func() time.Time
+	free      func(dir string) (uint64, bool)
+	startWait time.Duration
+	keepDone  time.Duration
+
+	blocked func() bool
 
 	mu       sync.Mutex
 	state    BirdDropLinkState
+	gen      uint64
 	code     string
 	self     string
 	hosts    []string
+	overlay  []netip.Prefix
 	sessions map[string]struct{}
 	tries    int
 	offers   map[string]*linkOffer
+	recent   []time.Time
+	share    *linkShare
 	active   int
 	srv      *http.Server
 	idle     *time.Timer
@@ -126,19 +170,33 @@ type BirdDropLink struct {
 	wg       sync.WaitGroup
 }
 
+// LinkBirdDropBlocking stops the link and refuses to start it while an
+// administrator has Bird Drop turned off for this computer.
+func LinkBirdDropBlocking(b *BirdDrop, l *BirdDropLink) {
+	b.mu.Lock()
+	b.onBlocked = l.Stop
+	b.mu.Unlock()
+	l.mu.Lock()
+	l.blocked = b.blockedByAdmin
+	l.mu.Unlock()
+}
+
 func NewBirdDropLink(conn DaemonConn, emitter Emitter, desktop BirdDropDesktop, web fs.FS,
 	report func(BirdDropTransfer), onNew func(BirdDropOffer)) *BirdDropLink {
 	return &BirdDropLink{
-		conn:    conn,
-		emitter: emitter,
-		desktop: desktop,
-		web:     web,
-		report:  report,
-		onNew:   onNew,
-		port:    birdDropLinkPort,
-		listen:  net.Listen,
-		now:     time.Now,
-		state:   BirdDropLinkState{Offers: []BirdDropOffer{}},
+		conn:      conn,
+		emitter:   emitter,
+		desktop:   desktop,
+		web:       web,
+		report:    report,
+		onNew:     onNew,
+		port:      birdDropLinkPort,
+		listen:    net.Listen,
+		now:       time.Now,
+		free:      freeBytes,
+		startWait: birdDropLinkStartWait,
+		keepDone:  birdDropLinkKeepDone,
+		state:     BirdDropLinkState{Offers: []BirdDropOffer{}},
 	}
 }
 
@@ -159,7 +217,14 @@ func (l *BirdDropLink) StartShare(ctx context.Context) (BirdDropLinkState, error
 func (l *BirdDropLink) start(ctx context.Context, mode BirdDropLinkMode, saveDir string) (BirdDropLinkState, error) {
 	l.Stop()
 
-	ips, self, err := l.localPeer(ctx)
+	l.mu.Lock()
+	blocked := l.blocked
+	l.mu.Unlock()
+	if blocked != nil && blocked() {
+		return BirdDropLinkState{}, errBirdDropLinkBlocked
+	}
+
+	prefixes, self, err := l.localPeer(ctx)
 	if err != nil {
 		return BirdDropLinkState{}, err
 	}
@@ -172,6 +237,10 @@ func (l *BirdDropLink) start(ctx context.Context, mode BirdDropLinkMode, saveDir
 		return BirdDropLinkState{}, err
 	}
 
+	ips := make([]netip.Addr, 0, len(prefixes))
+	for _, p := range prefixes {
+		ips = append(ips, p.Addr())
+	}
 	listeners, hosts, err := l.bind(ips)
 	if err != nil {
 		return BirdDropLinkState{}, err
@@ -184,9 +253,15 @@ func (l *BirdDropLink) start(ctx context.Context, mode BirdDropLinkMode, saveDir
 	}
 
 	l.mu.Lock()
+	l.gen++
 	l.code = code
 	l.self = self
 	l.hosts = hosts
+	l.overlay = make([]netip.Prefix, 0, len(prefixes))
+	for _, p := range prefixes {
+		l.overlay = append(l.overlay, p.Masked())
+	}
+	l.recent = nil
 	l.sessions = make(map[string]struct{})
 	l.tries = 0
 	l.offers = make(map[string]*linkOffer)
@@ -239,26 +314,38 @@ func (l *BirdDropLink) bind(ips []netip.Addr) ([]net.Listener, []string, error) 
 	return listeners, hosts, nil
 }
 
-func (l *BirdDropLink) localPeer(ctx context.Context) ([]netip.Addr, string, error) {
+func (l *BirdDropLink) localPeer(ctx context.Context) ([]netip.Prefix, string, error) {
 	cli, err := l.conn.Client()
 	if err != nil {
 		return nil, "", err
 	}
-	resp, err := cli.Status(ctx, &proto.StatusRequest{})
+	resp, err := cli.Status(ctx, &proto.StatusRequest{GetFullPeerStatus: true})
 	if err != nil {
 		return nil, "", fmt.Errorf("read NetBird status: %w", err)
 	}
 	local := resp.GetFullStatus().GetLocalPeerState()
-	var ips []netip.Addr
+	var prefixes []netip.Prefix
 	for _, s := range []string{local.GetIP(), local.GetIpv6()} {
-		if ip, ok := parseOverlayIP(s); ok {
-			ips = append(ips, ip)
+		if p, ok := parseOverlayPrefix(s); ok {
+			prefixes = append(prefixes, p)
 		}
 	}
-	if len(ips) == 0 || !ips[0].Is4() {
+	if len(prefixes) == 0 || !prefixes[0].Addr().Is4() {
 		return nil, "", errBirdDropLinkNoIP
 	}
-	return ips, shortPeerName(local.GetFqdn()), nil
+	return prefixes, shortPeerName(local.GetFqdn()), nil
+}
+
+func parseOverlayPrefix(s string) (netip.Prefix, bool) {
+	p, err := netip.ParsePrefix(s)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	ip := p.Addr().Unmap()
+	if ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return netip.Prefix{}, false
+	}
+	return netip.PrefixFrom(ip, p.Bits()), true
 }
 
 func parseOverlayIP(s string) (netip.Addr, bool) {
@@ -293,15 +380,20 @@ func (l *BirdDropLink) Stop() {
 			continue
 		}
 		o.message = "The link was closed."
-		o.setLocked(linkCanceled)
+		o.public = o.message
+		l.setOfferLocked(o, linkCanceled)
 		if o.transferID != "" {
 			canceled = append(canceled, l.transferLocked(o))
 		}
 	}
+	share := l.share
+	l.share = nil
 	l.offers = nil
 	l.sessions = nil
+	l.recent = nil
 	l.code = ""
 	l.hosts = nil
+	l.overlay = nil
 	l.state = BirdDropLinkState{Offers: []BirdDropOffer{}}
 	snap := l.snapshotLocked()
 	l.mu.Unlock()
@@ -312,6 +404,7 @@ func (l *BirdDropLink) Stop() {
 		_ = srv.Close()
 	}
 	l.wg.Wait()
+	share.close()
 
 	for _, t := range canceled {
 		l.reportTransfer(t)
@@ -376,30 +469,62 @@ func (l *BirdDropLink) Share(ctx context.Context, path string) (BirdDropLinkStat
 	if err != nil {
 		return BirdDropLinkState{}, err
 	}
-	return l.update(func() {
-		l.state.Share = &d
-		l.state.ShareText = ""
-		l.state.Downloads = 0
-	}), nil
+	share, err := openLinkShare(d)
+	if err != nil {
+		return BirdDropLinkState{}, err
+	}
+	return l.setShare(share, ""), nil
+}
+
+func openLinkShare(d BirdDropPath) (*linkShare, error) {
+	if d.Kind == BirdDropKindFolder {
+		root, err := os.OpenRoot(d.Path)
+		if err != nil {
+			return nil, fmt.Errorf("open %s: %w", d.Name, err)
+		}
+		return &linkShare{desc: d, root: root}, nil
+	}
+	f, err := os.OpenFile(d.Path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", d.Name, err)
+	}
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, fmt.Errorf("%s is not a regular file", d.Name)
+	}
+	return &linkShare{desc: d, file: f}, nil
 }
 
 func (l *BirdDropLink) ShareText(_ context.Context, text string) (BirdDropLinkState, error) {
 	if err := validateBirdDropText(text); err != nil {
 		return BirdDropLinkState{}, err
 	}
-	return l.update(func() {
-		l.state.Share = nil
-		l.state.ShareText = text
-		l.state.Downloads = 0
-	}), nil
+	return l.setShare(nil, text), nil
 }
 
 func (l *BirdDropLink) ClearShare(_ context.Context) BirdDropLinkState {
-	return l.update(func() {
+	return l.setShare(nil, "")
+}
+
+func (l *BirdDropLink) setShare(share *linkShare, text string) BirdDropLinkState {
+	l.mu.Lock()
+	old := share
+	if l.srv != nil {
+		old = l.share
+		l.share = share
 		l.state.Share = nil
-		l.state.ShareText = ""
+		if share != nil {
+			d := share.desc
+			l.state.Share = &d
+		}
+		l.state.ShareText = text
 		l.state.Downloads = 0
-	})
+	}
+	snap := l.snapshotLocked()
+	l.mu.Unlock()
+	old.close()
+	l.emit(snap)
+	return snap
 }
 
 func (l *BirdDropLink) update(fn func()) BirdDropLinkState {
@@ -424,6 +549,10 @@ func (l *BirdDropLink) Accept(_ context.Context, offerID, dest string) error {
 		l.mu.Unlock()
 		return errBirdDropLinkNoFolder
 	}
+	if !l.fitsLocked(o.offer, dest) {
+		l.mu.Unlock()
+		return errBirdDropLinkNoSpace
+	}
 	t := l.acceptLocked(o, dest)
 	snap := l.snapshotLocked()
 	l.mu.Unlock()
@@ -435,8 +564,60 @@ func (l *BirdDropLink) Accept(_ context.Context, offerID, dest string) error {
 func (l *BirdDropLink) acceptLocked(o *linkOffer, dest string) BirdDropTransfer {
 	o.dest = dest
 	o.transferID = newTransferID()
-	o.setLocked(linkAccepted)
+	l.setOfferLocked(o, linkAccepted)
+	o.expiry = time.AfterFunc(l.startWait, func() { l.expire(o) })
 	return l.transferLocked(o)
+}
+
+func (l *BirdDropLink) fitsLocked(offer BirdDropOffer, dest string) bool {
+	if offer.Kind == BirdDropKindClipboard {
+		return true
+	}
+	free, ok := l.free(dest)
+	if !ok {
+		return true
+	}
+	need := uint64(offer.Size)
+	for _, o := range l.offers {
+		if o.state == linkAccepted || o.state == linkUploading {
+			need += uint64(o.offer.Size)
+		}
+	}
+	return need <= free
+}
+
+func (l *BirdDropLink) expire(o *linkOffer) {
+	l.mu.Lock()
+	if o.state != linkAccepted {
+		l.mu.Unlock()
+		return
+	}
+	o.message = "The upload did not start in time."
+	o.public = o.message
+	l.setOfferLocked(o, linkFailed)
+	t := l.transferLocked(o)
+	l.mu.Unlock()
+	l.reportTransfer(t)
+}
+
+// setOfferLocked moves an offer on, and forgets it a little after it ends.
+func (l *BirdDropLink) setOfferLocked(o *linkOffer, s linkOfferState) {
+	o.setLocked(s)
+	if s != linkAccepted && o.expiry != nil {
+		o.expiry.Stop()
+		o.expiry = nil
+	}
+	if !s.finished() {
+		return
+	}
+	offers := l.offers
+	time.AfterFunc(l.keepDone, func() {
+		l.mu.Lock()
+		if offers != nil && offers[o.offer.ID] == o {
+			delete(offers, o.offer.ID)
+		}
+		l.mu.Unlock()
+	})
 }
 
 func (l *BirdDropLink) Reject(_ context.Context, offerID string) error {
@@ -446,7 +627,7 @@ func (l *BirdDropLink) Reject(_ context.Context, offerID string) error {
 		l.mu.Unlock()
 		return errBirdDropLinkNoOffer
 	}
-	o.setLocked(linkRejected)
+	l.setOfferLocked(o, linkRejected)
 	snap := l.snapshotLocked()
 	l.mu.Unlock()
 	l.emit(snap)
@@ -516,7 +697,7 @@ func (l *BirdDropLink) peerName(ctx context.Context, ip netip.Addr) string {
 	if err != nil {
 		return ""
 	}
-	resp, err := cli.Status(ctx, &proto.StatusRequest{})
+	resp, err := cli.Status(ctx, &proto.StatusRequest{GetFullPeerStatus: true})
 	if err != nil {
 		log.Debugf("birddrop link: read peers: %v", err)
 		return ""

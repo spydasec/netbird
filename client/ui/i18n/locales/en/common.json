@@ -115,6 +115,10 @@
         "message": "Copy again",
         "description": "Button: put received clipboard text on the clipboard again."
     },
+    "birdDrop.action.openLink": {
+        "message": "Open link",
+        "description": "Button: open received text that is a web link in the browser."
+    },
     "birdDrop.action.sendToPeer": {
         "message": "Send to a peer",
         "description": "Send menu item: send to a NetBird peer with Bird Drop."
@@ -339,6 +343,10 @@
         "message": "Share",
         "description": "Tab: let other devices download an item."
     },
+    "birdDrop.link.shareText": {
+        "message": "Share this text",
+        "description": "Button: share the copied text through the link."
+    },
     "birdDrop.link.receiveBody": {
         "message": "Open this link on a device on your NetBird network to send files here.",
         "description": "Link screen text on the Receive tab."
@@ -369,7 +377,7 @@
     },
     "birdDrop.link.autoAccept": {
         "message": "Accept automatically",
-        "description": "Toggle: save items sent through the link without asking."
+        "description": "Toggle: save files sent through the link without asking. Text always asks."
     },
     "birdDrop.link.downloads": {
         "message": "Downloads: {count}",
@@ -582,6 +590,10 @@
     "birdDrop.web.copied": {
         "message": "Copied",
         "description": "Bird Drop link page in a browser: Shown after copying."
+    },
+    "birdDrop.web.open": {
+        "message": "Open",
+        "description": "Bird Drop link page in a browser: Button: open shared text that is a web link."
     },
     "tray.tooltip": {
         "message": "NetBird",

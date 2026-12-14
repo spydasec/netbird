@@ -26,6 +26,7 @@ import {
     type Offer,
     reject,
     saveFolder,
+    visibleName,
 } from "@/modules/birddrop/birddrop";
 
 const WINDOW_WIDTH = 400;
@@ -182,9 +183,9 @@ export default function BirdDropOfferDialog() {
                     <div className={"flex min-w-0 flex-1 flex-col leading-tight"}>
                         <span
                             className={"truncate text-[0.81rem] font-medium text-nb-gray-100"}
-                            title={offer.name}
+                            title={visibleName(offer.name)}
                         >
-                            {clip ? t("birdDrop.clipboardText") : offer.name}
+                            {clip ? t("birdDrop.clipboardText") : visibleName(offer.name)}
                         </span>
                         <span className={"text-xs text-nb-gray-400"}>
                             {formatBytes(offer.size, 1)}

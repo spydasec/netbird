@@ -7,6 +7,7 @@ import {
     ChevronDownIcon,
     ChevronRightIcon,
     CopyIcon,
+    ExternalLinkIcon,
     FolderOpenIcon,
     InboxIcon,
     LinkIcon,
@@ -14,6 +15,7 @@ import {
     SendIcon,
     XIcon,
 } from "lucide-react";
+import { Browser } from "@wailsio/runtime";
 import { BirdDrop as BirdDropSvc, WindowManager } from "@bindings/services";
 import {
     BirdDropDirection,
@@ -35,6 +37,7 @@ import { cn } from "@/lib/cn";
 import { errorDialogFor } from "@/lib/errors";
 import { formatBytes, shortenDns } from "@/lib/formatters";
 import i18next from "@/lib/i18n";
+import { webLink } from "@/lib/weblink";
 import {
     accept,
     isClipboard,
@@ -45,6 +48,7 @@ import {
     reject,
     type ShownState,
     useBirdDrop,
+    visibleName,
 } from "@/modules/birddrop/birddrop";
 import { BirdDropLinkDialog } from "@/modules/birddrop/BirdDropLinkDialog";
 import { BirdDropSendDialog } from "@/modules/birddrop/BirdDropSendDialog";
@@ -178,7 +182,7 @@ const BirdDropCard = ({
                 {badge > 0 && (
                     <span
                         className={cn(
-                            "absolute -end-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1",
+                            "absolute -inset-e-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1",
                             "bg-netbird text-[10px] font-semibold text-white tabular-nums",
                         )}
                     >
@@ -430,7 +434,7 @@ const Peer = ({ children }: { children: ReactNode }) => (
 );
 
 const itemName = (t: Translate, name: string, kind: BirdDropTransfer["kind"]) =>
-    isClipboard(kind) ? t("birdDrop.clipboardText") : name;
+    isClipboard(kind) ? t("birdDrop.clipboardText") : visibleName(name);
 
 const report = (title: string) => (err: unknown) => {
     errorDialogFor(title, err).catch((e: unknown) => console.error("[BirdDrop] error dialog", e));
@@ -613,6 +617,7 @@ const endLabel = (t: Translate, x: BirdDropTransfer): string => {
 const DoneRow = ({ transfer: x }: { transfer: BirdDropTransfer }) => {
     const { t } = useTranslation();
     const clip = isClipboard(x.kind);
+    const link = clip ? webLink(x.clipboardText ?? "") : "";
     const ok = x.state === BirdDropTransferState.BirdDropDone;
     const received = x.direction === BirdDropDirection.BirdDropReceive;
     const verb = received ? t("birdDrop.row.from") : t("birdDrop.row.sentTo");
@@ -632,19 +637,33 @@ const DoneRow = ({ transfer: x }: { transfer: BirdDropTransfer }) => {
         return (
             <Row
                 icon={kindIcon(x.kind)}
-                name={itemName(t, x.name, x.kind)}
+                name={link || itemName(t, x.name, x.kind)}
                 meta={meta}
                 trailing={
                     clip ? (
-                        <RowIconButton
-                            icon={CopyIcon}
-                            label={t("birdDrop.action.copyAgain")}
-                            onClick={() => {
-                                BirdDropSvc.CopyText(x.clipboardText ?? "").catch((err: unknown) =>
-                                    console.error("[BirdDrop] copy failed", err),
-                                );
-                            }}
-                        />
+                        <span className={"flex items-center gap-1.5"}>
+                            <RowIconButton
+                                icon={CopyIcon}
+                                label={t("birdDrop.action.copyAgain")}
+                                onClick={() => {
+                                    BirdDropSvc.CopyText(x.clipboardText ?? "").catch(
+                                        (err: unknown) =>
+                                            console.error("[BirdDrop] copy failed", err),
+                                    );
+                                }}
+                            />
+                            {link && (
+                                <RowIconButton
+                                    icon={ExternalLinkIcon}
+                                    label={`${t("birdDrop.action.openLink")}: ${link}`}
+                                    onClick={() => {
+                                        Browser.OpenURL(link).catch((err: unknown) =>
+                                            console.error("[BirdDrop] open link failed", err),
+                                        );
+                                    }}
+                                />
+                            )}
+                        </span>
                     ) : x.savedAs ? (
                         <RowIconButton
                             icon={FolderOpenIcon}

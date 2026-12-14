@@ -156,6 +156,7 @@ func main() {
 	})
 	birdDropLink := services.NewBirdDropLink(conn, app.Event, newBirdDropDesktop(app), linkWebFS(),
 		services.BirdDropReporter(birdDrop), func(o services.BirdDropOffer) { tray.onBirdDropOffer(o) })
+	services.LinkBirdDropBlocking(birdDrop, birdDropLink)
 
 	registerServices(app, conn, registeredServices{
 		connection:      connection,

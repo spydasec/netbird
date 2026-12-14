@@ -143,6 +143,7 @@ type BirdDrop struct {
 	transfers map[string]context.CancelFunc
 	history   []BirdDropTransfer
 	onNew     func(BirdDropOffer)
+	onBlocked func()
 	cancel    context.CancelFunc
 	closed    bool
 	wg        sync.WaitGroup
@@ -270,7 +271,12 @@ func (b *BirdDrop) applySnapshot(ev *proto.BirddropWatchEvent, announce bool) {
 	}
 	b.state = next
 	onNew := b.onNew
+	onBlocked := b.onBlocked
 	b.mu.Unlock()
+
+	if next.BlockedByAdmin && onBlocked != nil {
+		onBlocked()
+	}
 
 	b.emit(EventBirdDropOffers, cloneBirdDropState(next))
 	if !announce || onNew == nil {
@@ -676,6 +682,12 @@ func (b *BirdDrop) ClearFinished(_ context.Context) []BirdDropTransfer {
 		return isFinalTransferState(t.State)
 	})
 	return slices.Clone(b.history)
+}
+
+func (b *BirdDrop) blockedByAdmin() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state.BlockedByAdmin
 }
 
 func BirdDropReporter(b *BirdDrop) func(BirdDropTransfer) {
