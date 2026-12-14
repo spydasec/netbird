@@ -1040,7 +1040,7 @@ func (a *Account) GetPoliciesForNetworkResource(resourceId string) []*Policy {
 	networkResourceGroups := a.getNetworkResourceGroups(resourceId)
 
 	for _, policy := range a.Policies {
-		if policy == nil || !policy.Enabled {
+		if policy == nil || !policy.Enabled || IsManagedBirdDropPolicy(policy.ID) {
 			continue
 		}
 

@@ -434,3 +434,23 @@ func collectReadMetrics(t *testing.T, reader *sdkmetric.ManualReader) (map[[2]st
 	}
 	return reads, waits
 }
+
+func TestBuildResourcePolicies_SkipsBirdDropPolicy(t *testing.T) {
+	networkResources := []nmdata.NetworkResource{{ID: "net-res-1", Enabled: true}}
+	policies := []nmdata.Policy{
+		{ID: "birddrop-account", Enabled: true},
+		{ID: "policy-1", Enabled: true},
+	}
+	resourceToGroupIdx := map[string]map[string]any{"net-res-1": {"group-1": struct{}{}}}
+	policyToDestinationGroupIdx := map[string]map[string]any{
+		"birddrop-account": {"group-1": struct{}{}},
+		"policy-1":         {"group-1": struct{}{}},
+	}
+
+	resourceToPolicies := buildResourcePolicies(
+		networkResources, policies, resourceToGroupIdx, map[string]map[string]any{}, policyToDestinationGroupIdx)
+
+	assert.Equal(t, map[string][]*nmdata.Policy{
+		"net-res-1": {{ID: "policy-1", Enabled: true}},
+	}, resourceToPolicies, "only the regular policy applies to the resource")
+}

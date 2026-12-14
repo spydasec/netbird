@@ -289,7 +289,7 @@ func buildResourcePolicies(networkResources []nmdata.NetworkResource,
 		}
 		networkResourceGroups := resourceToGroupIdx[resource.ID]
 		for _, policy := range policies {
-			if !policy.Enabled {
+			if !policy.Enabled || types.IsManagedBirdDropPolicy(policy.ID) {
 				continue
 			}
 			if _, ok := policyToDestinationResourceIdx[policy.ID][resource.ID]; ok {

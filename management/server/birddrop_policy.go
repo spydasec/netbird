@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"strings"
 
 	"github.com/netbirdio/netbird/management/server/affectedpeers"
 	"github.com/netbirdio/netbird/management/server/store"
@@ -13,7 +12,6 @@ import (
 )
 
 const (
-	managedBirdDropPolicyPrefix = "birddrop-"
 	// BirdDropPort is the overlay port the BirdDrop endpoint listens on (client/birddrop.DefaultPort).
 	BirdDropPort = 47474
 	// BirdDropLinkPort is where the desktop app serves Bird Drop links to browsers.
@@ -23,11 +21,11 @@ const (
 )
 
 func ManagedBirdDropPolicyID(accountID string) string {
-	return managedBirdDropPolicyPrefix + accountID
+	return types.ManagedBirdDropPolicyPrefix + accountID
 }
 
 func isManagedPolicyID(id string) bool {
-	return strings.HasPrefix(id, managedBirdDropPolicyPrefix)
+	return types.IsManagedBirdDropPolicy(id)
 }
 
 func withoutManagedPolicies(policies []*types.Policy) []*types.Policy {

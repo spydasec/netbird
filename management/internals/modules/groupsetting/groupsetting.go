@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -52,6 +53,7 @@ type Manager struct {
 	permissions permissions.Manager
 	onChange    func(accountID string)
 	decisions   decisionTracker
+	locks       sync.Map
 }
 
 func NewManager(opts Options, st store.Store, eventStore activity.Store, perms permissions.Manager) (*Manager, error) {
@@ -126,7 +128,22 @@ func (m *Manager) Update(ctx context.Context, accountID, userID string, enabled 
 	return m.apply(ctx, accountID, userID, enabled, groups)
 }
 
+func (m *Manager) lock(accountID string) func() {
+	mu, _ := m.locks.LoadOrStore(accountID, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
+}
+
+func (m *Manager) save(ctx context.Context, s *Setting) error {
+	if err := m.db.WithContext(ctx).Table(m.opts.Table).Clauses(clause.OnConflict{UpdateAll: true}).Create(s).Error; err != nil {
+		return fmt.Errorf("save %s settings: %w", m.opts.Name, err)
+	}
+	return nil
+}
+
 func (m *Manager) apply(ctx context.Context, accountID, userID string, enabled bool, groups []string) (*Setting, error) {
+	defer m.lock(accountID)()
+
 	old, err := m.Load(ctx, accountID)
 	if err != nil {
 		return nil, err
@@ -136,13 +153,16 @@ func (m *Manager) apply(ctx context.Context, accountID, userID string, enabled b
 		return old, nil
 	}
 
+	if err := m.save(ctx, updated); err != nil {
+		return nil, err
+	}
 	if m.opts.Apply != nil {
 		if err := m.opts.Apply(ctx, accountID, enabled, groups); err != nil {
+			if rbErr := m.save(ctx, old); rbErr != nil {
+				log.WithContext(ctx).Errorf("%s: restore settings of account %s: %v", m.opts.Name, accountID, rbErr)
+			}
 			return nil, err
 		}
-	}
-	if err := m.db.WithContext(ctx).Table(m.opts.Table).Clauses(clause.OnConflict{UpdateAll: true}).Create(updated).Error; err != nil {
-		return nil, fmt.Errorf("save %s settings: %w", m.opts.Name, err)
 	}
 
 	m.storeEvents(ctx, accountID, userID, old, updated)
@@ -156,16 +176,25 @@ func (m *Manager) ReapplyAll(ctx context.Context) {
 	if m.opts.Apply == nil {
 		return
 	}
-	var rows []Setting
-	if err := m.db.WithContext(ctx).Table(m.opts.Table).Where("enabled = ?", true).Find(&rows).Error; err != nil {
+	var ids []string
+	if err := m.db.WithContext(ctx).Table(m.opts.Table).Pluck("account_id", &ids).Error; err != nil {
 		log.Warnf("%s: load settings to reapply: %v", m.opts.Name, err)
 		return
 	}
-	for _, s := range rows {
-		if err := m.opts.Apply(ctx, s.AccountID, true, s.Groups); err != nil {
-			log.Warnf("%s: reapply for account %s: %v", m.opts.Name, s.AccountID, err)
+	for _, id := range ids {
+		if err := m.reapply(ctx, id); err != nil {
+			log.Warnf("%s: reapply for account %s: %v", m.opts.Name, id, err)
 		}
 	}
+}
+
+func (m *Manager) reapply(ctx context.Context, accountID string) error {
+	defer m.lock(accountID)()
+	s, err := m.Load(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	return m.opts.Apply(ctx, accountID, s.Enabled, s.Groups)
 }
 
 func (m *Manager) UsesGroup(ctx context.Context, accountID, groupID string) (bool, error) {
