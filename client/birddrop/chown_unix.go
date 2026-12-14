@@ -89,3 +89,8 @@ func handOverFile(f *os.File, own owner) error {
 	}
 	return chownFile(f, own.uid, own.gid)
 }
+
+// setReceivedDirMode makes the top of a received folder readable by others.
+func setReceivedDirMode(f *os.File) error {
+	return f.Chmod(0o755)
+}

@@ -2654,7 +2654,7 @@ func commitPartDir(parent, dir *os.Root, hidden, destDir, name string, own owner
 	}
 	info, err := top.Stat()
 	if err == nil {
-		err = top.Chmod(0o755)
+		err = setReceivedDirMode(top)
 	}
 	_ = top.Close()
 	if err != nil {

@@ -71,7 +71,7 @@ func handOverFile(f *os.File, own owner) error {
 
 // handOverHandle grants sid full control of the object behind h and makes it the owner
 func handOverHandle(h windows.Handle, sid *windows.SID) error {
-	rh, err := reopenHandle(h, windows.READ_CONTROL|windows.WRITE_DAC|windows.WRITE_OWNER)
+	rh, err := reopenHandle(h, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.WRITE_DAC|windows.WRITE_OWNER)
 	if err != nil {
 		return fmt.Errorf("re-open for permission change: %w", err)
 	}
@@ -199,4 +199,8 @@ func withThreadPrivilege(name string, fn func() error) (err error) {
 	}
 
 	return fn()
+}
+
+func setReceivedDirMode(*os.File) error {
+	return nil
 }
