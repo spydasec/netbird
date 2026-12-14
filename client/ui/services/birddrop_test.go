@@ -74,7 +74,7 @@ type staticConn struct{ cli proto.DaemonServiceClient }
 
 func (c staticConn) Client() (proto.DaemonServiceClient, error) { return c.cli, nil }
 
-func startBirdDropDaemon(t *testing.T, d *birdDropDaemon) DaemonConn {
+func startBirdDropDaemon(t *testing.T, d proto.DaemonServiceServer) DaemonConn {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()

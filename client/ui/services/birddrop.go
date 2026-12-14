@@ -678,6 +678,10 @@ func (b *BirdDrop) ClearFinished(_ context.Context) []BirdDropTransfer {
 	return slices.Clone(b.history)
 }
 
+func BirdDropReporter(b *BirdDrop) func(BirdDropTransfer) {
+	return b.report
+}
+
 func (b *BirdDrop) report(t BirdDropTransfer) {
 	b.mu.Lock()
 	b.recordLocked(t)

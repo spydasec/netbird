@@ -68,6 +68,7 @@ type registeredServices struct {
 	compat          *services.Compat
 	profileSwitcher *services.ProfileSwitcher
 	birdDrop        *services.BirdDrop
+	birdDropLink    *services.BirdDropLink
 	bundle          *i18n.Bundle
 	prefStore       *preferences.Store
 }
@@ -77,6 +78,7 @@ func init() {
 	application.RegisterEvent[services.BirdDropState](services.EventBirdDropOffers)
 	application.RegisterEvent[services.BirdDropTransfer](services.EventBirdDropTransfer)
 	application.RegisterEvent[[]string](services.EventBirdDropDropped)
+	application.RegisterEvent[services.BirdDropLinkState](services.EventBirdDropLink)
 	application.RegisterEvent[services.SystemEvent](services.EventDaemonNotification)
 	application.RegisterEvent[services.ProfileRef](services.EventProfileChanged)
 	application.RegisterEvent[authsession.Warning](services.EventSessionWarning)
@@ -152,6 +154,8 @@ func main() {
 	birdDrop := services.NewBirdDrop(conn, app.Event, newBirdDropDesktop(app), func(o services.BirdDropOffer) {
 		tray.onBirdDropOffer(o)
 	})
+	birdDropLink := services.NewBirdDropLink(conn, app.Event, newBirdDropDesktop(app), linkWebFS(),
+		services.BirdDropReporter(birdDrop), func(o services.BirdDropOffer) { tray.onBirdDropOffer(o) })
 
 	registerServices(app, conn, registeredServices{
 		connection:      connection,
@@ -165,6 +169,7 @@ func main() {
 		compat:          compat,
 		profileSwitcher: profileSwitcher,
 		birdDrop:        birdDrop,
+		birdDropLink:    birdDropLink,
 		bundle:          bundle,
 		prefStore:       prefStore,
 	})
@@ -369,6 +374,7 @@ func registerServices(app *application.App, conn *Conn, s registeredServices) {
 	app.RegisterService(application.NewService(services.NewUILog()))
 	app.RegisterService(application.NewService(s.compat))
 	app.RegisterService(application.NewService(s.birdDrop))
+	app.RegisterService(application.NewService(s.birdDropLink))
 }
 
 func newMainWindow(app *application.App, prefStore *preferences.Store, wm *services.WindowManager, startURL string) *application.WebviewWindow {
@@ -429,4 +435,14 @@ func registerDockReopenHook(app *application.App, wm *services.WindowManager) {
 		e.Cancel()
 		wm.ShowMain()
 	})
+}
+
+// linkWebFS is the built frontend the Bird Drop link page is served from.
+func linkWebFS() fs.FS {
+	web, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
+		logrus.Warnf("bird drop link page unavailable: %v", err)
+		return nil
+	}
+	return web
 }
