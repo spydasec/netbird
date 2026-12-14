@@ -604,6 +604,7 @@ func (s *Server) SetConfig(callerCtx context.Context, msg *proto.SetConfigReques
 	if activeProf, err := s.profileManager.GetActiveProfileState(); err == nil {
 		if activePath, err := s.profileManager.ActiveProfilePath(activeProf); err == nil && activePath == config.ConfigPath {
 			s.localMetrics.Reconcile(updatedConf.LocalMetricsEnabled, updatedConf.LocalMetricsAddress)
+			s.applyBirdDropSettingLocked(updatedConf.AllowBirdDrop)
 		}
 	}
 

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os/user"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/netbirdio/netbird/client/birddrop"
 	"github.com/netbirdio/netbird/client/internal/ipcauth"
 	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/proto"
 
 	"github.com/stretchr/testify/assert"
@@ -559,4 +562,54 @@ func TestBirddropWatchRequiresLocalCaller(t *testing.T) {
 	err := s.BirddropWatch(&proto.BirddropWatchRequest{}, stream)
 	assert.Equal(t, codes.PermissionDenied, status.Code(err), "a caller without a local identity is refused")
 	assert.Empty(t, stream.events, "nothing is sent to a refused caller")
+}
+
+func TestSetConfigAppliesBirdDropToRunningDaemon(t *testing.T) {
+	resetBirdDropState(t)
+	tempDir := t.TempDir()
+	origDir, origPath, origState := profilemanager.DefaultConfigPathDir, profilemanager.DefaultConfigPath, profilemanager.ActiveProfileStatePath
+	profilemanager.ConfigDirOverride = tempDir
+	profilemanager.DefaultConfigPathDir = tempDir
+	profilemanager.ActiveProfileStatePath = filepath.Join(tempDir, "active_profile.json")
+	profilemanager.DefaultConfigPath = filepath.Join(tempDir, "default.json")
+	t.Cleanup(func() {
+		profilemanager.DefaultConfigPathDir, profilemanager.DefaultConfigPath, profilemanager.ActiveProfileStatePath = origDir, origPath, origState
+		profilemanager.ConfigDirOverride = ""
+	})
+
+	currUser, err := user.Current()
+	require.NoError(t, err)
+	profPath := filepath.Join(tempDir, "test-profile.json")
+	cfg, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
+		ConfigPath:    profPath,
+		ManagementURL: "https://api.netbird.io:443",
+	})
+	require.NoError(t, err)
+	pm := profilemanager.ServiceManager{}
+	require.NoError(t, pm.SetActiveProfileState(&profilemanager.ActiveProfileState{
+		ID:       "test-profile",
+		Username: currUser.Username,
+	}))
+
+	ctx := rootCtx()
+	s := New(ctx, "console", "", false, false, false, false)
+	// A daemon that is up holds the profile's config, as after login.
+	s.config = cfg
+	require.False(t, birdDropEnabled(), "Bird Drop starts off")
+
+	set := func(on bool) {
+		t.Helper()
+		_, err := s.SetConfig(withTarget(ctx, profPath), &proto.SetConfigRequest{
+			ProfileName:   "test-profile",
+			Username:      currUser.Username,
+			AllowBirdDrop: &on,
+		})
+		require.NoError(t, err)
+	}
+
+	set(true)
+	assert.True(t, birdDropEnabled(), "turning Bird Drop on takes effect without a new login")
+
+	set(false)
+	assert.False(t, birdDropEnabled(), "turning Bird Drop off takes effect without a new login")
 }

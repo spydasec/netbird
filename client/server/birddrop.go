@@ -150,6 +150,18 @@ func sameIP(peerAddr, remoteIP string) bool {
 	return a.Equal(b)
 }
 
+func (s *Server) applyBirdDropSettingLocked(allow *bool) {
+	if s.config == nil {
+		return
+	}
+	// Swap in a copy rather than writing the field: readers outside s.mutex
+	// hold the old pointer.
+	cfg := *s.config
+	cfg.AllowBirdDrop = allow
+	s.config = &cfg
+	s.startBirdDrop()
+}
+
 // startBirdDrop reconciles the Birddrop receiver with the current config
 func (s *Server) startBirdDrop() {
 	birdDrop.watchDecision.Do(func() {

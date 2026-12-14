@@ -117,6 +117,7 @@ var methodPolicies = map[string]MethodPolicy{
 	servicePath + "GetCloudCredentials":        {Level: AuthzLevelSessionHolder, Audit: true, Action: "issuing cloud credentials"},
 	servicePath + "BirddropSend":               {Level: AuthzLevelSessionHolder, Audit: true, Action: "sending a BirdDrop transfer"},
 	servicePath + "BirddropList":               {Level: AuthzLevelSessionHolder, Action: "listing BirdDrop offers"},
+	servicePath + "BirddropWatch":              {Level: AuthzLevelSessionHolder, Action: "watching BirdDrop offers"},
 	servicePath + "BirddropReceive":            {Level: AuthzLevelSessionHolder, Audit: true, Action: "receiving a BirdDrop transfer"},
 	servicePath + "BirddropReject":             {Level: AuthzLevelSessionHolder, Audit: true, Action: "rejecting BirdDrop offers"},
 	servicePath + "RequestJWTAuth":             {Level: AuthzLevelSessionHolder, Audit: true, Action: "starting authentication"},
