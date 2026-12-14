@@ -4,10 +4,12 @@ import * as ScrollArea from "@radix-ui/react-scroll-area";
 import {
     ArrowLeftIcon,
     CheckIcon,
+    ChevronDownIcon,
     ChevronRightIcon,
     CopyIcon,
     FolderOpenIcon,
     InboxIcon,
+    LinkIcon,
     type LucideProps,
     SendIcon,
     XIcon,
@@ -16,11 +18,16 @@ import { BirdDrop as BirdDropSvc, WindowManager } from "@bindings/services";
 import {
     BirdDropDirection,
     BirdDropTransferState,
-    type BirdDropOffer,
     type BirdDropState,
     type BirdDropTransfer,
 } from "@bindings/services/models.js";
 import { Button } from "@/components/buttons/Button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/DropdownMenu";
 import { SquareIcon } from "@/components/SquareIcon";
 import { useStatus } from "@/contexts/StatusContext";
 import { useDirection } from "@/hooks/useDirection";
@@ -33,9 +40,13 @@ import {
     isClipboard,
     isFinished,
     kindIcon,
+    type Offer,
     percentOf,
+    reject,
+    type ShownState,
     useBirdDrop,
 } from "@/modules/birddrop/birddrop";
+import { BirdDropLinkDialog } from "@/modules/birddrop/BirdDropLinkDialog";
 import { BirdDropSendDialog } from "@/modules/birddrop/BirdDropSendDialog";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -46,6 +57,7 @@ export const BirdDropDefault = ({ below }: { below: ReactNode }) => {
     const connected = status?.status === "Connected";
     const [panel, setPanel] = useState(false);
     const [send, setSend] = useState(false);
+    const [link, setLink] = useState(false);
     const blocked = state.connected && state.blockedByAdmin;
 
     return (
@@ -65,12 +77,14 @@ export const BirdDropDefault = ({ below }: { below: ReactNode }) => {
                     state={state}
                     transfers={transfers}
                     canSend={connected}
-                    covered={send}
+                    covered={send || link}
                     onClose={() => setPanel(false)}
                     onSend={() => setSend(true)}
+                    onLink={() => setLink(true)}
                     onClear={clearFinished}
                 />
             )}
+            {link && !blocked && <BirdDropLinkDialog onClose={() => setLink(false)} />}
             {send && !blocked && (
                 <BirdDropSendDialog
                     onClose={() => setSend(false)}
@@ -206,14 +220,16 @@ const BirdDropPanel = ({
     covered,
     onClose,
     onSend,
+    onLink,
     onClear,
 }: {
-    state: BirdDropState;
+    state: ShownState;
     transfers: BirdDropTransfer[];
     canSend: boolean;
     covered: boolean;
     onClose: () => void;
     onSend: () => void;
+    onLink: () => void;
     onClear: () => void;
 }) => {
     const { t } = useTranslation();
@@ -257,10 +273,7 @@ const BirdDropPanel = ({
                 <span className={"min-w-0 flex-1 truncate text-sm font-medium text-nb-gray-100"}>
                     {t("birdDrop.title")}
                 </span>
-                <Button variant={"primary"} size={"xs"} onClick={onSend} disabled={!canSend}>
-                    <SendIcon size={12} aria-hidden={"true"} />
-                    {t("birdDrop.action.send")}
-                </Button>
+                <SendMenu canSend={canSend} onSend={onSend} onLink={onLink} />
             </div>
             <ReceiveNotice state={state} />
             {empty ? (
@@ -423,7 +436,44 @@ const report = (title: string) => (err: unknown) => {
     errorDialogFor(title, err).catch((e: unknown) => console.error("[BirdDrop] error dialog", e));
 };
 
-const OfferRow = ({ offer }: { offer: BirdDropOffer }) => {
+const SendMenu = ({
+    canSend,
+    onSend,
+    onLink,
+}: {
+    canSend: boolean;
+    onSend: () => void;
+    onLink: () => void;
+}) => {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild disabled={!canSend}>
+                <Button variant={"primary"} size={"xs"} disabled={!canSend}>
+                    <SendIcon size={12} aria-hidden={"true"} />
+                    {t("birdDrop.action.send")}
+                    <ChevronDownIcon size={12} aria-hidden={"true"} className={"-me-1"} />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align={"end"} sideOffset={6} className={"min-w-56 select-none"}>
+                <DropdownMenuItem onClick={onSend}>
+                    <div className={"flex items-center gap-2"}>
+                        <SendIcon size={14} aria-hidden={"true"} />
+                        {t("birdDrop.action.sendToPeer")}
+                    </div>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onLink}>
+                    <div className={"flex items-center gap-2"}>
+                        <LinkIcon size={14} aria-hidden={"true"} />
+                        {t("birdDrop.action.viaLink")}
+                    </div>
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+};
+
+const OfferRow = ({ offer }: { offer: Offer }) => {
     const { t } = useTranslation();
     const [busy, setBusy] = useState(false);
     const act = (f: () => Promise<unknown>, errorKey: string) => {
@@ -439,6 +489,7 @@ const OfferRow = ({ offer }: { offer: BirdDropOffer }) => {
             meta={
                 <>
                     {t("birdDrop.row.from")} <Peer>{peerName(offer.from)}</Peer> ·{" "}
+                    {offer.viaLink && <>{t("birdDrop.row.viaLink")} · </>}
                     {formatBytes(offer.size, 1)}
                 </>
             }
@@ -449,9 +500,7 @@ const OfferRow = ({ offer }: { offer: BirdDropOffer }) => {
                         variant={"secondary"}
                         size={"xs"}
                         disabled={busy}
-                        onClick={() =>
-                            act(() => BirdDropSvc.Reject(offer.id), "birdDrop.error.rejectTitle")
-                        }
+                        onClick={() => act(() => reject(offer), "birdDrop.error.rejectTitle")}
                     >
                         {t("birdDrop.action.reject")}
                     </Button>

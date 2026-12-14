@@ -20,8 +20,8 @@ import { errorDialogFor } from "@/lib/errors";
 import { formatBytes, shortenDns } from "@/lib/formatters";
 import { EVENT_BIRDDROP_DROPPED, kindIcon } from "@/modules/birddrop/birddrop";
 
-type PathKind = BirdDropKind.BirdDropKindFile | BirdDropKind.BirdDropKindFolder;
-type Picked = { path: BirdDropPath; pasted: boolean; skipped: number };
+export type PathKind = BirdDropKind.BirdDropKindFile | BirdDropKind.BirdDropKindFolder;
+export type Picked = { path: BirdDropPath; pasted: boolean; skipped: number };
 
 export const BirdDropSendDialog = ({
     onClose,
@@ -191,7 +191,7 @@ export const BirdDropSendDialog = ({
     );
 };
 
-const KindTabs = ({
+export const KindTabs = ({
     kind,
     onChange,
 }: {
@@ -340,7 +340,7 @@ const pathMeta = (t: ReturnType<typeof useTranslation>["t"], p: BirdDropPath) =>
         ? `${t("birdDrop.row.files", { count: p.files })} · ${formatBytes(p.size, 1)}`
         : formatBytes(p.size, 1);
 
-const PickedItem = ({ picked, onClear }: { picked: Picked; onClear: () => void }) => {
+export const PickedItem = ({ picked, onClear }: { picked: Picked; onClear: () => void }) => {
     const { t } = useTranslation();
     const Icon = kindIcon(picked.path.kind);
     return (
@@ -373,7 +373,13 @@ const PickedItem = ({ picked, onClear }: { picked: Picked; onClear: () => void }
     );
 };
 
-const DropZone = ({ kind, onBrowse }: { kind: PathKind; onBrowse: (k: PathKind) => void }) => {
+export const DropZone = ({
+    kind,
+    onBrowse,
+}: {
+    kind: PathKind;
+    onBrowse: (k: PathKind) => void;
+}) => {
     const { t } = useTranslation();
     return (
         <div
@@ -395,7 +401,7 @@ const DropZone = ({ kind, onBrowse }: { kind: PathKind; onBrowse: (k: PathKind) 
     );
 };
 
-const ClipboardContent = ({
+export const ClipboardContent = ({
     clip,
     onRefresh,
     onUsePaths,

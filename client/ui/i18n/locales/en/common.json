@@ -115,6 +115,14 @@
         "message": "Copy again",
         "description": "Button: put received clipboard text on the clipboard again."
     },
+    "birdDrop.action.sendToPeer": {
+        "message": "Send to a peer",
+        "description": "Send menu item: send to a NetBird peer with Bird Drop."
+    },
+    "birdDrop.action.viaLink": {
+        "message": "Send or receive via link",
+        "description": "Send menu item: open the Bird Drop link screen."
+    },
     "birdDrop.clipboardText": {
         "message": "Clipboard text",
         "description": "Name shown for clipboard text being sent or received."
@@ -146,6 +154,10 @@
     "birdDrop.row.copied": {
         "message": "copied",
         "description": "Received clipboard text was put on the clipboard."
+    },
+    "birdDrop.row.viaLink": {
+        "message": "via link",
+        "description": "Marks an item that arrived through the Bird Drop link."
     },
     "birdDrop.state.delivered": {
         "message": "Delivered",
@@ -287,6 +299,10 @@
         "message": "Choose where to save",
         "description": "Title of the folder picker for an incoming item."
     },
+    "birdDrop.offer.viaLink": {
+        "message": "Through your Bird Drop link.",
+        "description": "Pop-up note for an item sent from a browser."
+    },
     "birdDrop.error.sendTitle": {
         "message": "Couldn't send",
         "description": "Error dialog title."
@@ -306,6 +322,74 @@
     "birdDrop.error.revealTitle": {
         "message": "Couldn't open the folder",
         "description": "Error dialog title."
+    },
+    "birdDrop.error.linkTitle": {
+        "message": "Bird Drop link",
+        "description": "Error dialog title for Bird Drop link problems."
+    },
+    "birdDrop.link.title": {
+        "message": "Link",
+        "description": "Title of the Bird Drop link screen."
+    },
+    "birdDrop.link.receive": {
+        "message": "Receive",
+        "description": "Tab: let other devices send here."
+    },
+    "birdDrop.link.share": {
+        "message": "Share",
+        "description": "Tab: let other devices download an item."
+    },
+    "birdDrop.link.receiveBody": {
+        "message": "Open this link on a device on your NetBird network to send files here.",
+        "description": "Link screen text on the Receive tab."
+    },
+    "birdDrop.link.shareBody": {
+        "message": "Open this link on a device on your NetBird network to download what you share.",
+        "description": "Link screen text on the Share tab."
+    },
+    "birdDrop.link.copy": {
+        "message": "Copy link",
+        "description": "Button: copy the link."
+    },
+    "birdDrop.link.qr": {
+        "message": "Show QR code",
+        "description": "Button: show or hide the QR code of the link."
+    },
+    "birdDrop.link.requirePin": {
+        "message": "Require PIN",
+        "description": "Toggle: the browser must enter the PIN."
+    },
+    "birdDrop.link.newPin": {
+        "message": "New PIN",
+        "description": "Button: make a new PIN."
+    },
+    "birdDrop.link.pinLocked": {
+        "message": "Too many wrong PINs. Make a new PIN to unlock the link.",
+        "description": "Shown after too many wrong PIN tries."
+    },
+    "birdDrop.link.autoAccept": {
+        "message": "Accept automatically",
+        "description": "Toggle: save items sent through the link without asking."
+    },
+    "birdDrop.link.downloads": {
+        "message": "Downloads: {count}",
+        "description": "How many times the shared item was downloaded."
+    },
+    "birdDrop.link.stopNote": {
+        "message": "The link stops working when you close this screen.",
+        "description": "Note next to the Stop button."
+    },
+    "birdDrop.link.stop": {
+        "message": "Stop",
+        "description": "Button: stop the link and close."
+    },
+    "birdDrop.link.stopped": {
+        "message": "The link stopped.",
+        "description": "Shown when the link stopped, for example after being idle."
+    },
+    "birdDrop.link.restart": {
+        "message": "Start again",
+        "description": "Button: start a new link."
     },
     "tray.tooltip": {
         "message": "NetBird",

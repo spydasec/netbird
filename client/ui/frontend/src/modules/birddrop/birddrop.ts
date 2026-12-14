@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Events } from "@wailsio/runtime";
 import { ClipboardIcon, FileIcon, FolderIcon, type LucideProps } from "lucide-react";
-import { BirdDrop, Preferences } from "@bindings/services";
+import { BirdDrop, BirdDropLink, Preferences } from "@bindings/services";
 import {
     BirdDropKind,
+    BirdDropLinkState,
     BirdDropState,
     BirdDropTransferState,
     type BirdDropOffer,
@@ -13,6 +14,10 @@ import {
 export const EVENT_BIRDDROP_OFFERS = "netbird:birddrop:offers";
 export const EVENT_BIRDDROP_TRANSFER = "netbird:birddrop:transfer";
 export const EVENT_BIRDDROP_DROPPED = "netbird:birddrop:dropped";
+export const EVENT_BIRDDROP_LINK = "netbird:birddrop:link";
+
+export type Offer = BirdDropOffer & { viaLink?: boolean };
+export type ShownState = Omit<BirdDropState, "offers"> & { offers: Offer[] };
 
 export const kindIcon = (kind: BirdDropKind): ComponentType<LucideProps> => {
     switch (kind) {
@@ -48,8 +53,29 @@ const upsert = (list: BirdDropTransfer[], t: BirdDropTransfer): BirdDropTransfer
     return next;
 };
 
+export const useBirdDropLink = () => {
+    const [link, setLink] = useState<BirdDropLinkState>(() => new BirdDropLinkState());
+
+    useEffect(() => {
+        let cancelled = false;
+        const off = Events.On(EVENT_BIRDDROP_LINK, (e: { data: BirdDropLinkState }) =>
+            setLink(BirdDropLinkState.createFrom(e.data)),
+        );
+        BirdDropLink.State()
+            .then((s) => !cancelled && setLink(s))
+            .catch((err: unknown) => console.warn("[BirdDrop] read link failed", err));
+        return () => {
+            cancelled = true;
+            off();
+        };
+    }, []);
+
+    return link;
+};
+
 export const useBirdDrop = () => {
     const [state, setState] = useState<BirdDropState>(() => new BirdDropState());
+    const link = useBirdDropLink();
     const [transfers, setTransfers] = useState<BirdDropTransfer[]>([]);
 
     useEffect(() => {
@@ -83,16 +109,16 @@ export const useBirdDrop = () => {
             .catch((err: unknown) => console.warn("[BirdDrop] clear failed", err));
     }, []);
 
-    const shown = useMemo(() => {
+    const shown = useMemo((): ShownState => {
         const receiving = new Set(
             transfers.filter((t) => t.offerId && !isFinished(t)).map((t) => t.offerId),
         );
-        if (receiving.size === 0) return state;
-        return new BirdDropState({
-            ...state,
-            offers: state.offers.filter((o) => !receiving.has(o.id)),
-        });
-    }, [state, transfers]);
+        const offers: Offer[] = [
+            ...(state.offers ?? []),
+            ...(link.offers ?? []).map((o) => ({ ...o, viaLink: true })),
+        ];
+        return { ...state, offers: offers.filter((o) => !receiving.has(o.id)) };
+    }, [state, link, transfers]);
 
     return { state: shown, transfers, clearFinished };
 };
@@ -102,19 +128,25 @@ export const saveFolder = async (): Promise<string> => {
     return prefs?.birdDrop?.saveDir || (await BirdDrop.DefaultSaveDir());
 };
 
-export const accept = async (offer: BirdDropOffer, folder?: string, title?: string) => {
-    if (isClipboard(offer.kind)) {
-        return BirdDrop.Receive(offer.id, "");
+/** Resolves where an accepted item goes; "" means the user closed the picker. */
+const destination = async (folder?: string, title?: string): Promise<string> => {
+    if (folder) return folder;
+    const prefs = await Preferences.Get();
+    if (prefs?.birdDrop?.askWhereToSave) {
+        return BirdDrop.ChooseSaveFolder(title ?? "");
     }
-    let dest = folder;
-    if (!dest) {
-        const prefs = await Preferences.Get();
-        if (prefs?.birdDrop?.askWhereToSave) {
-            dest = await BirdDrop.ChooseSaveFolder(title ?? "");
-            if (!dest) return "";
-        } else {
-            dest = await saveFolder();
-        }
+    return saveFolder();
+};
+
+export const accept = async (offer: Offer, folder?: string, title?: string): Promise<string> => {
+    const dest = isClipboard(offer.kind) ? "" : await destination(folder, title);
+    if (!isClipboard(offer.kind) && !dest) return "";
+    if (offer.viaLink) {
+        await BirdDropLink.Accept(offer.id, dest);
+        return offer.id;
     }
     return BirdDrop.Receive(offer.id, dest);
 };
+
+export const reject = (offer: Offer) =>
+    offer.viaLink ? BirdDropLink.Reject(offer.id) : BirdDrop.Reject(offer.id);

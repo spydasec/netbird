@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Events } from "@wailsio/runtime";
-import { BirdDrop, Preferences, WindowManager } from "@bindings/services";
-import { BirdDropKind, type BirdDropOffer, type BirdDropState } from "@bindings/services/models.js";
+import { BirdDrop, BirdDropLink, Preferences, WindowManager } from "@bindings/services";
+import {
+    BirdDropKind,
+    type BirdDropLinkState,
+    type BirdDropOffer,
+    type BirdDropState,
+} from "@bindings/services/models.js";
 import { Button } from "@/components/buttons/Button";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import { DialogActions } from "@/components/dialog/DialogActions";
@@ -14,9 +19,12 @@ import { errorDialogFor } from "@/lib/errors";
 import { formatBytes, shortenDns } from "@/lib/formatters";
 import {
     accept,
+    EVENT_BIRDDROP_LINK,
     EVENT_BIRDDROP_OFFERS,
     isClipboard,
     kindIcon,
+    type Offer,
+    reject,
     saveFolder,
 } from "@/modules/birddrop/birddrop";
 
@@ -44,7 +52,7 @@ export default function BirdDropOfferDialog() {
     const { t } = useTranslation();
     const [params] = useSearchParams();
     const id = params.get("id") ?? "";
-    const [offer, setOffer] = useState<BirdDropOffer | null>(null);
+    const [offer, setOffer] = useState<Offer | null>(null);
     const [folder, setFolder] = useState("");
     const [ask, setAsk] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -58,20 +66,39 @@ export default function BirdDropOfferDialog() {
         setOffer(null);
         setBusy(false);
         setArmed(false);
-        const apply = (s: BirdDropState) => {
-            const o = s.offers.find((x) => x.id === id) ?? null;
+        let fromPeers: BirdDropOffer[] | null = null;
+        let fromLink: Offer[] | null = null;
+        const linkOffers = (s: BirdDropLinkState): Offer[] =>
+            (s.offers ?? []).map((o) => ({ ...o, viaLink: true }));
+        const apply = () => {
+            if (cancelled || fromPeers === null || fromLink === null) return;
+            const o = fromPeers.find((x) => x.id === id) ?? fromLink.find((x) => x.id === id);
             if (!o && !busyRef.current) {
                 close();
                 return;
             }
             if (o) setOffer(o);
         };
-        const off = Events.On(EVENT_BIRDDROP_OFFERS, (e: { data: BirdDropState }) => {
-            if (!cancelled) apply(e.data);
+        const offPeers = Events.On(EVENT_BIRDDROP_OFFERS, (e: { data: BirdDropState }) => {
+            fromPeers = e.data.offers ?? [];
+            apply();
+        });
+        const offLink = Events.On(EVENT_BIRDDROP_LINK, (e: { data: BirdDropLinkState }) => {
+            fromLink = linkOffers(e.data);
+            apply();
         });
         BirdDrop.State()
-            .then((s) => !cancelled && apply(s))
+            .then((s) => {
+                fromPeers ??= s.offers ?? [];
+                apply();
+            })
             .catch((err: unknown) => console.error("[BirdDrop] read state failed", err));
+        BirdDropLink.State()
+            .then((s) => {
+                fromLink ??= linkOffers(s);
+                apply();
+            })
+            .catch((err: unknown) => console.error("[BirdDrop] read link failed", err));
         Preferences.Get()
             .then(async (prefs) => {
                 const askEach = !!prefs?.birdDrop?.askWhereToSave;
@@ -84,7 +111,8 @@ export default function BirdDropOfferDialog() {
         const timer = globalThis.setTimeout(() => setArmed(true), ARMING_MS);
         return () => {
             cancelled = true;
-            off();
+            offPeers();
+            offLink();
             globalThis.clearTimeout(timer);
         };
     }, [id]);
@@ -140,9 +168,11 @@ export default function BirdDropOfferDialog() {
                 <DialogHeading id={"nb-birddrop-offer-title"} align={"start"}>
                     {t(headingKey(offer.kind), { peer: shortenDns(offer.from) || offer.from })}
                 </DialogHeading>
-                {clip && (
+                {(clip || offer.viaLink) && (
                     <DialogDescription align={"start"}>
-                        {t("birdDrop.offer.descriptionClipboard")}
+                        {offer.viaLink
+                            ? t("birdDrop.offer.viaLink")
+                            : t("birdDrop.offer.descriptionClipboard")}
                     </DialogDescription>
                 )}
             </div>
@@ -192,9 +222,7 @@ export default function BirdDropOfferDialog() {
                     variant={"secondary"}
                     size={"sm"}
                     disabled={busy}
-                    onClick={() =>
-                        void run(() => BirdDrop.Reject(offer.id), "birdDrop.error.rejectTitle")
-                    }
+                    onClick={() => void run(() => reject(offer), "birdDrop.error.rejectTitle")}
                 >
                     {t("birdDrop.action.reject")}
                 </Button>
