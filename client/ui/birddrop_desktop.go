@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -14,8 +16,12 @@ func newBirdDropDesktop(app *application.App) *birdDropDesktop {
 	return &birdDropDesktop{app: app}
 }
 
-func (d *birdDropDesktop) ChoosePath(title string, folder bool) (string, error) {
-	return d.app.Dialog.OpenFile().
+func (d *birdDropDesktop) ChoosePath(ctx context.Context, title string, folder bool) (string, error) {
+	dialog := d.app.Dialog.OpenFile()
+	if w, ok := ctx.Value(application.WindowKey).(application.Window); ok && w != nil {
+		dialog.AttachToWindow(w)
+	}
+	return dialog.
 		SetTitle(title).
 		CanChooseFiles(!folder).
 		CanChooseDirectories(folder).

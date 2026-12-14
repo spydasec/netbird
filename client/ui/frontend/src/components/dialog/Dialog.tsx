@@ -95,7 +95,7 @@ export const Content = forwardRef<ElementRef<typeof DialogPrimitive.Content>, Co
                         {showClose && (
                             <DialogPrimitive.Close
                                 className={cn(
-                                    "absolute inset-e-3 top-3 z-10 rounded-md p-3 transition-colors",
+                                    "absolute inset-e-3 top-3 z-10 cursor-pointer rounded-md p-3 transition-colors",
                                     "text-nb-gray-300 hover:text-nb-gray-100",
                                     "focus:outline-hidden disabled:pointer-events-none",
                                 )}

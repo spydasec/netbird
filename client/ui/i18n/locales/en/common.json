@@ -15,6 +15,10 @@
         "message": "Connect NetBird to send or receive",
         "description": "Bird Drop card subtitle while NetBird is not connected."
     },
+    "birdDrop.card.blocked": {
+        "message": "Turned off by your administrator",
+        "description": "Bird Drop card subtitle when the NetBird administrator has turned Bird Drop off for this peer."
+    },
     "birdDrop.card.waitingForYou": {
         "message": "Waiting for you: {count}",
         "description": "Bird Drop card subtitle: number of incoming items waiting to be accepted."
@@ -56,7 +60,7 @@
         "description": "Empty Bird Drop panel heading."
     },
     "birdDrop.empty.body": {
-        "message": "Send a file, folder, or your clipboard to a peer. Anything sent to you waits here until you accept it.",
+        "message": "Send a file, folder, or your clipboard to a peer.",
         "description": "Empty Bird Drop panel text."
     },
     "birdDrop.empty.action": {
@@ -200,11 +204,11 @@
         "description": "Send dialog choice: clipboard text."
     },
     "birdDrop.send.dropFile": {
-        "message": "Drop or paste a file",
+        "message": "Drop or paste a copied file",
         "description": "Drop area text for a file."
     },
     "birdDrop.send.dropFolder": {
-        "message": "Drop or paste a folder",
+        "message": "Drop or paste a copied folder",
         "description": "Drop area text for a folder."
     },
     "birdDrop.send.browse": {
@@ -266,10 +270,6 @@
     "birdDrop.offer.titleClipboard": {
         "message": "{peer} wants to send you clipboard text",
         "description": "Incoming window heading. {peer} is a device name."
-    },
-    "birdDrop.offer.description": {
-        "message": "Nothing is downloaded until you accept.",
-        "description": "Incoming window text for files and folders."
     },
     "birdDrop.offer.descriptionClipboard": {
         "message": "It replaces what is on your clipboard.",
@@ -1382,6 +1382,10 @@
     "settings.birdDrop.enable.help": {
         "message": "Let authorized peers send files, folders, and clipboard text to this host. You accept each one first. Sending works either way.",
         "description": "Helper text for the Enable Bird Drop toggle."
+    },
+    "settings.birdDrop.blocked": {
+        "message": "Your NetBird administrator has turned Bird Drop off for this peer.",
+        "description": "Note under the Enable Bird Drop toggle when the administrator turned the feature off."
     },
     "settings.birdDrop.saveDir.label": {
         "message": "Save Received Files To",

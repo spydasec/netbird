@@ -217,7 +217,7 @@ const KindTabs = ({
                         aria-selected={on}
                         onClick={() => onChange(o.k)}
                         className={cn(
-                            "flex cursor-default items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium",
+                            "flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium",
                             "outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-netbird/60",
                             on
                                 ? "bg-nb-gray-800 text-nb-gray-50 shadow-xs"
@@ -286,7 +286,7 @@ const PeerList = ({
                             disabled={!online}
                             onClick={() => onSelect(p.fqdn)}
                             className={cn(
-                                "flex w-full min-w-0 cursor-default items-center gap-2.5 px-3.5 py-1.5 text-start outline-hidden",
+                                "flex w-full min-w-0 cursor-pointer items-center gap-2.5 px-3.5 py-1.5 text-start outline-hidden",
                                 "focus-visible:bg-nb-gray-900/60",
                                 on ? "bg-nb-gray-900/60" : "hover:bg-nb-gray-900/40",
                                 !online && "opacity-40",
@@ -364,7 +364,7 @@ const PickedItem = ({ picked, onClear }: { picked: Picked; onClear: () => void }
                 title={t("birdDrop.send.remove")}
                 onClick={onClear}
                 className={
-                    "rounded-md p-1.5 text-nb-gray-400 transition-colors hover:text-nb-gray-100"
+                    "cursor-pointer rounded-md p-1.5 text-nb-gray-400 transition-colors hover:text-nb-gray-100"
                 }
             >
                 <XIcon size={14} aria-hidden={"true"} />
@@ -448,7 +448,9 @@ const ClipboardContent = ({
                     aria-label={t("birdDrop.send.readAgain")}
                     title={t("birdDrop.send.readAgain")}
                     onClick={onRefresh}
-                    className={"rounded-md p-1 text-nb-gray-400 hover:text-nb-gray-100"}
+                    className={
+                        "cursor-pointer rounded-md p-1 text-nb-gray-400 hover:text-nb-gray-100"
+                    }
                 >
                     <RefreshCwIcon size={12} aria-hidden={"true"} />
                 </button>

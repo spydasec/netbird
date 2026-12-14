@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Events } from "@wailsio/runtime";
 import { ClipboardIcon, FileIcon, FolderIcon, type LucideProps } from "lucide-react";
 import { BirdDrop, Preferences } from "@bindings/services";
@@ -83,7 +83,18 @@ export const useBirdDrop = () => {
             .catch((err: unknown) => console.warn("[BirdDrop] clear failed", err));
     }, []);
 
-    return { state, transfers, clearFinished };
+    const shown = useMemo(() => {
+        const receiving = new Set(
+            transfers.filter((t) => t.offerId && !isFinished(t)).map((t) => t.offerId),
+        );
+        if (receiving.size === 0) return state;
+        return new BirdDropState({
+            ...state,
+            offers: state.offers.filter((o) => !receiving.has(o.id)),
+        });
+    }, [state, transfers]);
+
+    return { state: shown, transfers, clearFinished };
 };
 
 export const saveFolder = async (): Promise<string> => {
@@ -99,7 +110,7 @@ export const accept = async (offer: BirdDropOffer, folder?: string, title?: stri
     if (!dest) {
         const prefs = await Preferences.Get();
         if (prefs?.birdDrop?.askWhereToSave) {
-            dest = (await BirdDrop.ChooseFolder(title ?? "")).path;
+            dest = await BirdDrop.ChooseSaveFolder(title ?? "");
             if (!dest) return "";
         } else {
             dest = await saveFolder();

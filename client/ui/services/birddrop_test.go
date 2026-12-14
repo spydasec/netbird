@@ -156,7 +156,9 @@ type fakeBirdDropDesktop struct {
 	copied    []string
 }
 
-func (f *fakeBirdDropDesktop) ChoosePath(string, bool) (string, error) { return "", nil }
+func (f *fakeBirdDropDesktop) ChoosePath(context.Context, string, bool) (string, error) {
+	return "", nil
+}
 
 func (f *fakeBirdDropDesktop) ClipboardText() (string, bool) {
 	f.mu.Lock()

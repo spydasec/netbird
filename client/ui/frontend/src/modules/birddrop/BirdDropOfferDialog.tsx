@@ -9,7 +9,6 @@ import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import { DialogActions } from "@/components/dialog/DialogActions";
 import { DialogDescription } from "@/components/dialog/DialogDescription";
 import { DialogHeading } from "@/components/dialog/DialogHeading";
-import { SquareIcon } from "@/components/SquareIcon";
 import { useAutoSizeWindow } from "@/hooks/useAutoSizeWindow";
 import { errorDialogFor } from "@/lib/errors";
 import { formatBytes, shortenDns } from "@/lib/formatters";
@@ -124,8 +123,8 @@ export default function BirdDropOfferDialog() {
 
     const changeFolder = async () => {
         try {
-            const p = await BirdDrop.ChooseFolder(t("birdDrop.offer.chooseFolder"));
-            if (p.path) setFolder(p.path);
+            const p = await BirdDrop.ChooseSaveFolder(t("birdDrop.offer.chooseFolder"));
+            if (p) setFolder(p);
         } catch (err) {
             await errorDialogFor(t("birdDrop.error.readTitle"), err);
         }
@@ -138,15 +137,14 @@ export default function BirdDropOfferDialog() {
             className={"w-full items-stretch"}
         >
             <div className={"flex flex-col gap-1"}>
-                <SquareIcon icon={Icon} variant={"warning"} className={"mb-3"} />
                 <DialogHeading id={"nb-birddrop-offer-title"} align={"start"}>
                     {t(headingKey(offer.kind), { peer: shortenDns(offer.from) || offer.from })}
                 </DialogHeading>
-                <DialogDescription align={"start"}>
-                    {clip
-                        ? t("birdDrop.offer.descriptionClipboard")
-                        : t("birdDrop.offer.description")}
-                </DialogDescription>
+                {clip && (
+                    <DialogDescription align={"start"}>
+                        {t("birdDrop.offer.descriptionClipboard")}
+                    </DialogDescription>
+                )}
             </div>
             <div className={"w-full rounded-md border border-nb-gray-900 text-start"}>
                 <div className={"flex items-center gap-2.5 px-4 py-3"}>

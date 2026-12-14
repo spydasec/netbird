@@ -11,6 +11,7 @@ import { Label } from "@/components/typography/Label";
 import { useSettings } from "@/contexts/SettingsContext.tsx";
 import { errorDialogFor } from "@/lib/errors";
 import { SectionGroup } from "@/modules/settings/SettingsSection.tsx";
+import { useBirdDrop } from "@/modules/birddrop/birddrop";
 
 const useBirdDropPrefs = () => {
     const [prefs, setPrefs] = useState<BirdDropPreferences>(() => new BirdDropPreferences());
@@ -54,7 +55,9 @@ export function SettingsBirdDrop() {
     const { t } = useTranslation();
     const { config, saveField } = useSettings();
     const { prefs, defaultDir, update } = useBirdDropPrefs();
-    const enabled = config.allowBirdDrop;
+    const { state } = useBirdDrop();
+    const blocked = state.connected && state.blockedByAdmin;
+    const enabled = config.allowBirdDrop && !blocked;
 
     const save = (patch: Partial<BirdDropPreferences>) => {
         update(patch).catch((err: unknown) =>
@@ -64,8 +67,8 @@ export function SettingsBirdDrop() {
 
     const chooseFolder = async () => {
         try {
-            const p = await BirdDrop.ChooseFolder(t("settings.birdDrop.saveDir.choose"));
-            if (p.path) save({ saveDir: p.path });
+            const p = await BirdDrop.ChooseSaveFolder(t("settings.birdDrop.saveDir.choose"));
+            if (p) save({ saveDir: p });
         } catch (err) {
             await errorDialogFor(t("settings.error.saveTitle"), err);
         }
@@ -79,6 +82,14 @@ export function SettingsBirdDrop() {
                     onChange={(v) => void saveField("allowBirdDrop", v)}
                     label={t("settings.birdDrop.enable.label")}
                     helpText={t("settings.birdDrop.enable.help")}
+                    disabled={blocked}
+                    note={
+                        blocked ? (
+                            <span className={"text-xs text-nb-gray-400"}>
+                                {t("settings.birdDrop.blocked")}
+                            </span>
+                        ) : undefined
+                    }
                 />
             </SectionGroup>
             <SectionGroup title={t("settings.birdDrop.section.saving")} disabled={!enabled}>

@@ -46,6 +46,7 @@ export const BirdDropDefault = ({ below }: { below: ReactNode }) => {
     const connected = status?.status === "Connected";
     const [panel, setPanel] = useState(false);
     const [send, setSend] = useState(false);
+    const blocked = state.connected && state.blockedByAdmin;
 
     return (
         <>
@@ -54,11 +55,12 @@ export const BirdDropDefault = ({ below }: { below: ReactNode }) => {
                     state={state}
                     transfers={transfers}
                     connected={connected}
+                    blocked={blocked}
                     onOpen={() => setPanel(true)}
                 />
                 {below}
             </div>
-            {panel && (
+            {panel && !blocked && (
                 <BirdDropPanel
                     state={state}
                     transfers={transfers}
@@ -69,7 +71,7 @@ export const BirdDropDefault = ({ below }: { below: ReactNode }) => {
                     onClear={clearFinished}
                 />
             )}
-            {send && (
+            {send && !blocked && (
                 <BirdDropSendDialog
                     onClose={() => setSend(false)}
                     onSent={() => {
@@ -126,25 +128,30 @@ const BirdDropCard = ({
     state,
     transfers,
     connected,
+    blocked,
     onOpen,
 }: {
     state: BirdDropState;
     transfers: BirdDropTransfer[];
     connected: boolean;
+    blocked: boolean;
     onOpen: () => void;
 }) => {
     const { t } = useTranslation();
-    const line = cardLine(t, state, transfers, connected);
-    const badge = state.offers.length;
+    const line = blocked
+        ? { text: t("birdDrop.card.blocked"), progress: undefined }
+        : cardLine(t, state, transfers, connected);
+    const badge = blocked ? 0 : state.offers.length;
     return (
         <button
             type={"button"}
             onClick={onOpen}
+            disabled={blocked}
             className={cn(
                 "flex w-full items-center gap-3 rounded-xl p-2.5 pe-5 text-start outline-hidden",
                 "border border-nb-gray-800 bg-nb-gray-940 dark:border-nb-gray-920",
-                "cursor-default transition-colors duration-150 hover:bg-nb-gray-935",
-                "focus-visible:ring-2 focus-visible:ring-netbird/60",
+                "transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-netbird/60",
+                blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-nb-gray-935",
             )}
         >
             <div
@@ -227,7 +234,7 @@ const BirdDropPanel = ({
             role={"dialog"}
             aria-label={t("birdDrop.title")}
             className={cn(
-                "wails-no-draggable absolute inset-x-5 top-0 bottom-5 z-30 flex flex-col overflow-hidden",
+                "wails-no-draggable absolute inset-x-5 top-5 bottom-5 z-30 flex flex-col overflow-hidden",
                 "rounded-xl border border-nb-gray-800 bg-nb-gray-940 dark:border-nb-gray-920",
             )}
         >
@@ -241,7 +248,7 @@ const BirdDropPanel = ({
                     className={cn(
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
                         "text-nb-gray-300 hover:bg-nb-gray-910 hover:text-nb-gray-100",
-                        "cursor-default outline-hidden transition-colors",
+                        "cursor-pointer outline-hidden transition-colors",
                     )}
                 >
                     <ArrowLeftIcon size={16} aria-hidden={"true"} className={"rtl:-scale-x-100"} />
@@ -277,7 +284,7 @@ const BirdDropPanel = ({
                                     type={"button"}
                                     onClick={onClear}
                                     className={
-                                        "cursor-default pt-3 pb-1 text-xs text-nb-gray-400 hover:text-nb-gray-100"
+                                        "cursor-pointer pt-3 pb-1 text-xs text-nb-gray-400 hover:text-nb-gray-100"
                                     }
                                 >
                                     {t("birdDrop.action.clear")}
@@ -521,7 +528,7 @@ const ActiveRow = ({ transfer: x }: { transfer: BirdDropTransfer }) => {
                     title={t("birdDrop.action.cancel")}
                     onClick={cancel}
                     className={
-                        "rounded-md p-1.5 text-nb-gray-400 transition-colors hover:text-nb-gray-100"
+                        "cursor-pointer rounded-md p-1.5 text-nb-gray-400 transition-colors hover:text-nb-gray-100"
                     }
                 >
                     <XIcon size={14} aria-hidden={"true"} />
@@ -646,7 +653,7 @@ const RowIconButton = ({
         title={label}
         onClick={onClick}
         className={cn(
-            "flex h-8 w-8 cursor-default items-center justify-center rounded-md",
+            "flex h-8 w-8 cursor-pointer items-center justify-center rounded-md",
             "border border-gray-700/40 bg-nb-gray-920 text-nb-gray-300",
             "transition-colors hover:bg-nb-gray-910 hover:text-nb-gray-50",
         )}

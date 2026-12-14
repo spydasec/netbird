@@ -127,7 +127,7 @@ type BirdDropClipboard struct {
 }
 
 type BirdDropDesktop interface {
-	ChoosePath(title string, folder bool) (string, error)
+	ChoosePath(ctx context.Context, title string, folder bool) (string, error)
 	ClipboardText() (string, bool)
 	SetClipboardText(text string) bool
 }
@@ -525,11 +525,21 @@ func (b *BirdDrop) ChooseFolder(ctx context.Context, title string) (BirdDropPath
 	return b.choose(ctx, title, true)
 }
 
+// ChooseSaveFolder opens the system picker for a folder to save into. Unlike
+// ChooseFolder it does not walk the folder. An empty result means the user
+// closed the picker.
+func (b *BirdDrop) ChooseSaveFolder(ctx context.Context, title string) (string, error) {
+	if b.desktop == nil {
+		return "", errors.New("no file picker available")
+	}
+	return b.desktop.ChoosePath(ctx, title, true)
+}
+
 func (b *BirdDrop) choose(ctx context.Context, title string, folder bool) (BirdDropPath, error) {
 	if b.desktop == nil {
 		return BirdDropPath{}, errors.New("no file picker available")
 	}
-	path, err := b.desktop.ChoosePath(title, folder)
+	path, err := b.desktop.ChoosePath(ctx, title, folder)
 	if err != nil || path == "" {
 		return BirdDropPath{}, err
 	}
