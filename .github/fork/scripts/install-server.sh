@@ -6,8 +6,9 @@
 #
 # Optional, asked during install (or set with the variables below):
 #   PostgreSQL     database for the server instead of SQLite: run in Docker
-#                  Compose (default), or an external server such as RDS given
-#                  as NETBIRD_POSTGRES_DSN
+#                  Compose (default), or an external server such as RDS: asked
+#                  for host, port, database, user, password and SSL mode, or
+#                  given whole as NETBIRD_POSTGRES_DSN
 #   Reverse proxy  publishes services on *.<proxy domain> (default: the NetBird
 #                  domain); needs a wildcard DNS record
 #   CrowdSec       blocks malicious IPs and attacks at Caddy, and can restrict
@@ -341,11 +342,42 @@ configure_postgres() {
     LOCAL_POSTGRES=true
     return
   fi
-  POSTGRES_DSN="$(read_secret NETBIRD_POSTGRES_DSN \
-    "PostgreSQL connection string (host=... port=5432 user=... password=... dbname=... sslmode=require, or postgres://...)")"
-  [[ -n "$POSTGRES_DSN" ]] || die "A PostgreSQL connection string is required."
-  [[ "$POSTGRES_DSN" != *$'\n'* ]] || die "The PostgreSQL connection string must be on one line."
+  if [[ -n "${NETBIRD_POSTGRES_DSN:-}" ]]; then
+    POSTGRES_DSN="$NETBIRD_POSTGRES_DSN"
+    [[ "$POSTGRES_DSN" != *$'\n'* ]] || die "The PostgreSQL connection string must be on one line."
+  else
+    read_postgres_dsn
+  fi
   check_postgres_dsn
+}
+
+# dsn_quote VALUE: a single-quoted libpq connection value
+dsn_quote() {
+  local v="${1//\\/\\\\}"
+  printf "'%s'" "${v//\'/\\\'}"
+}
+
+# read_postgres_dsn asks for the external server's details one by one and sets
+# POSTGRES_DSN from them.
+read_postgres_dsn() {
+  local host port dbname user password sslmode
+  host="$(read_value NETBIRD_POSTGRES_HOST "PostgreSQL host (for example db.example.com)")"
+  [[ -n "$host" && "$host" != *[[:space:]]* ]] || die "PostgreSQL host must be a hostname or IP address."
+  port="$(read_value NETBIRD_POSTGRES_PORT "PostgreSQL port" 5432)"
+  [[ "$port" =~ ^[0-9]+$ ]] && ((port >= 1 && port <= 65535)) || die "PostgreSQL port must be 1-65535, got: $port"
+  dbname="$(read_value NETBIRD_POSTGRES_DB "Database name" netbird)"
+  user="$(read_value NETBIRD_POSTGRES_USER "Database user" netbird)"
+  password="$(read_secret NETBIRD_POSTGRES_PASSWORD "Database password")"
+  [[ -n "$password" ]] || die "A database password is required."
+  sslmode="$(read_value NETBIRD_POSTGRES_SSLMODE "SSL mode (disable, require, verify-ca, verify-full)" require)"
+  case "$sslmode" in
+    disable | allow | prefer | require | verify-ca | verify-full) ;;
+    *) die "Unknown SSL mode: $sslmode" ;;
+  esac
+  for v in "$dbname" "$user" "$password"; do
+    [[ "$v" != *[$'\n\r']* ]] || die "Database details must be on one line."
+  done
+  POSTGRES_DSN="host=$(dsn_quote "$host") port=${port} dbname=$(dsn_quote "$dbname") user=$(dsn_quote "$user") password=$(dsn_quote "$password") sslmode=${sslmode}"
 }
 
 # check_postgres_dsn logs in with the connection string, so a typo or a closed
