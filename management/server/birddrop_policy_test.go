@@ -62,10 +62,15 @@ func newBirdDropFixture(t *testing.T) *birdDropFixture {
 
 func (f *birdDropFixture) birdDropReach(t *testing.T, from, to *nbpeer.Peer) bool {
 	t.Helper()
+	return f.reachOnPort(t, from, to, BirdDropPort)
+}
+
+func (f *birdDropFixture) reachOnPort(t *testing.T, from, to *nbpeer.Peer, port int) bool {
+	t.Helper()
 	_, nm, _, _, err := f.am.SyncPeer(context.Background(), types.PeerSync{WireGuardPubKey: from.Key, Meta: from.Meta}, f.accountID)
 	require.NoError(t, err)
 	for _, rule := range nm.FirewallRules {
-		if rule.PeerIP == to.IP.String() && rule.Port == strconv.Itoa(BirdDropPort) && rule.Protocol == string(types.PolicyRuleProtocolTCP) {
+		if rule.PeerIP == to.IP.String() && rule.Port == strconv.Itoa(port) && rule.Protocol == string(types.PolicyRuleProtocolTCP) {
 			return true
 		}
 	}
@@ -86,9 +91,53 @@ func TestBirdDrop_SettingConnectsGroupWithoutAPolicy(t *testing.T) {
 	assert.True(t, f.birdDropReach(t, f.alpha, f.beta), "enabling BirdDrop connects the group on the BirdDrop port")
 	assert.True(t, f.birdDropReach(t, f.beta, f.alpha), "in both directions")
 	assert.False(t, f.birdDropReach(t, f.alpha, f.outsider), "peers outside the allowed groups stay unreachable")
+	assert.True(t, f.reachOnPort(t, f.alpha, f.beta, BirdDropLinkPort), "the link port opens with the group")
+	assert.False(t, f.reachOnPort(t, f.alpha, f.outsider, BirdDropLinkPort), "but not to other peers")
 
 	f.set(t, false)
 	assert.False(t, f.birdDropReach(t, f.alpha, f.beta), "disabling BirdDrop removes the connection")
+}
+
+func TestBirdDrop_EachGroupIsSeparate(t *testing.T) {
+	f := newBirdDropFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.am.CreateGroup(ctx, f.accountID, userID, &types.Group{
+		ID: "other", Name: "other", Issued: types.GroupIssuedAPI, Peers: []string{f.outsider.ID},
+	}))
+
+	f.set(t, true, f.group, "other")
+	assert.True(t, f.birdDropReach(t, f.alpha, f.beta), "peers in the same group reach each other")
+	assert.False(t, f.birdDropReach(t, f.alpha, f.outsider), "a peer cannot reach another allowed group")
+	assert.False(t, f.birdDropReach(t, f.outsider, f.alpha), "in either direction")
+
+	require.NoError(t, f.am.GroupAddPeer(ctx, f.accountID, "other", f.beta.ID))
+	assert.True(t, f.birdDropReach(t, f.beta, f.outsider), "a peer in both groups reaches both")
+	f.set(t, true, f.group)
+	assert.False(t, f.birdDropReach(t, f.beta, f.outsider), "a removed group loses its rule")
+	assert.True(t, f.birdDropReach(t, f.alpha, f.beta), "the remaining group still works")
+}
+
+func TestBirdDrop_ReapplySplitsAnOlderMergedRule(t *testing.T) {
+	f := newBirdDropFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.am.CreateGroup(ctx, f.accountID, userID, &types.Group{
+		ID: "other", Name: "other", Issued: types.GroupIssuedAPI, Peers: []string{f.outsider.ID},
+	}))
+	f.set(t, true, f.group, "other")
+
+	id := ManagedBirdDropPolicyID(f.accountID)
+	merged := birdDropPolicy(f.accountID, id, []string{f.group, "other"})
+	merged.Rules = []*types.PolicyRule{merged.Rules[0]}
+	merged.Rules[0].ID = id
+	merged.Rules[0].Sources = []string{f.group, "other"}
+	merged.Rules[0].Destinations = []string{f.group, "other"}
+	require.NoError(t, f.am.Store.DeletePolicy(ctx, f.accountID, id))
+	require.NoError(t, f.am.Store.CreatePolicy(ctx, merged))
+	require.True(t, f.birdDropReach(t, f.alpha, f.outsider), "the merged rule joins the groups")
+
+	f.settings.ReapplyAll(ctx)
+	assert.False(t, f.birdDropReach(t, f.alpha, f.outsider), "reapplying splits the groups")
+	assert.True(t, f.birdDropReach(t, f.alpha, f.beta), "and keeps each group connected")
 }
 
 func TestBirdDrop_ManagedPolicyIsHidden(t *testing.T) {

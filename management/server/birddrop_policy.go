@@ -16,6 +16,8 @@ const (
 	managedBirdDropPolicyPrefix = "birddrop-"
 	// BirdDropPort is the overlay port the BirdDrop endpoint listens on (client/birddrop.DefaultPort).
 	BirdDropPort = 47474
+	// BirdDropLinkPort is where the desktop app serves Bird Drop links to browsers.
+	BirdDropLinkPort = 47475
 	// birdDropPolicyName also names the policy in errors, such as deleting a group it uses.
 	birdDropPolicyName = "BirdDrop (Settings > Clients)"
 )
@@ -83,8 +85,9 @@ func (am *DefaultAccountManager) SyncBirdDropPolicy(ctx context.Context, account
 			err = tx.CreatePolicy(ctx, policy)
 			change = affectedpeers.Change{Policies: []*types.Policy{policy}}
 		} else {
-			policy.PublicID = existing.PublicID
-			err = tx.SavePolicy(ctx, policy)
+			if err = tx.DeletePolicy(ctx, accountID, id); err == nil {
+				err = tx.CreatePolicy(ctx, policy)
+			}
 			change = affectedpeers.Change{Policies: []*types.Policy{existing, policy}}
 		}
 		if err != nil {
@@ -104,6 +107,21 @@ func (am *DefaultAccountManager) SyncBirdDropPolicy(ctx context.Context, account
 }
 
 func birdDropPolicy(accountID, id string, groups []string) *types.Policy {
+	rules := make([]*types.PolicyRule, 0, len(groups))
+	for _, g := range groups {
+		rules = append(rules, &types.PolicyRule{
+			ID:            id + "-" + g,
+			PolicyID:      id,
+			Name:          birdDropPolicyName,
+			Enabled:       true,
+			Action:        types.PolicyTrafficActionAccept,
+			Bidirectional: true,
+			Protocol:      types.PolicyRuleProtocolTCP,
+			Ports:         []string{strconv.Itoa(BirdDropPort), strconv.Itoa(BirdDropLinkPort)},
+			Sources:       []string{g},
+			Destinations:  []string{g},
+		})
+	}
 	return &types.Policy{
 		ID:          id,
 		PublicID:    id,
@@ -111,18 +129,7 @@ func birdDropPolicy(accountID, id string, groups []string) *types.Policy {
 		Name:        birdDropPolicyName,
 		Description: "Managed by the BirdDrop setting.",
 		Enabled:     true,
-		Rules: []*types.PolicyRule{{
-			ID:            id,
-			PolicyID:      id,
-			Name:          birdDropPolicyName,
-			Enabled:       true,
-			Action:        types.PolicyTrafficActionAccept,
-			Bidirectional: true,
-			Protocol:      types.PolicyRuleProtocolTCP,
-			Ports:         []string{strconv.Itoa(BirdDropPort)},
-			Sources:       groups,
-			Destinations:  groups,
-		}},
+		Rules:       rules,
 	}
 }
 

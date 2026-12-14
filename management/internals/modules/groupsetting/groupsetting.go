@@ -152,6 +152,22 @@ func (m *Manager) apply(ctx context.Context, accountID, userID string, enabled b
 	return updated, nil
 }
 
+func (m *Manager) ReapplyAll(ctx context.Context) {
+	if m.opts.Apply == nil {
+		return
+	}
+	var rows []Setting
+	if err := m.db.WithContext(ctx).Table(m.opts.Table).Where("enabled = ?", true).Find(&rows).Error; err != nil {
+		log.Warnf("%s: load settings to reapply: %v", m.opts.Name, err)
+		return
+	}
+	for _, s := range rows {
+		if err := m.opts.Apply(ctx, s.AccountID, true, s.Groups); err != nil {
+			log.Warnf("%s: reapply for account %s: %v", m.opts.Name, s.AccountID, err)
+		}
+	}
+}
+
 func (m *Manager) UsesGroup(ctx context.Context, accountID, groupID string) (bool, error) {
 	s, err := m.Load(ctx, accountID)
 	if err != nil {

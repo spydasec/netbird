@@ -35,6 +35,7 @@ func (s *BaseServer) BirdDropManager() *birddrop.Manager {
 		m.OnChange(func(accountID string) { go s.pushNetbirdConfig(accountID) })
 		m.OnStaleDecision(s.pushNetbirdConfigToPeer)
 		nbgrpc.SetBirdDropConfigProvider(m)
+		go m.ReapplyAll(context.Background())
 		return m
 	})
 }
