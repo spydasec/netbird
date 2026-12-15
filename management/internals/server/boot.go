@@ -212,7 +212,7 @@ func (s *BaseServer) APIHandler() http.Handler {
 			s.GroupsManager(), s.GeoLocationManager(), s.PermissionsManager(), s.SettingsManager(), s.ZonesManager(),
 			s.RecordsManager(), s.NetworkMapController(), s.IdpManager(), s.ServiceManager(), s.ReverseProxyDomainManager(),
 			s.AccessLogsManager(), s.ReverseProxyGRPCServer(), s.Config.ReverseProxy.TrustedHTTPProxies,
-			s.AgentNetworkManager(), nil, s.CloudAccessManager(), s.CloudRoleManager(),
+			s.AgentNetworkManager(), nil, s.ExitNodesManager(), s.CloudAccessManager(), s.CloudRoleManager(),
 		)
 		if err != nil {
 			log.Fatalf("failed to create API handler: %v", err)
