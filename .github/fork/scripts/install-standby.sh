@@ -7,8 +7,10 @@
 # files, volumes and a recent database copy, with the stack stopped. Run setup
 # on the active server, in its install directory:
 #
-#   curl -fsSL https://github.com/@@GITHUB_OWNER@@/netbird/releases/latest/download/install-standby.sh | \
-#     sudo bash -s -- setup
+#   curl -fsSLO https://github.com/@@GITHUB_OWNER@@/netbird/releases/latest/download/install-standby.sh
+#   sudo bash install-standby.sh setup
+#
+# Not curl | sudo bash: sudo-rs (Ubuntu 26.04) stops a piped script at a prompt.
 #
 # setup installs this script as netbird-standby on both servers and syncs every
 # NETBIRD_STANDBY_INTERVAL minutes (default 5) over SSH:
@@ -68,6 +70,8 @@
 # itself (https://1.1.1.1, or NETBIRD_STANDBY_AUTO_PROMOTE_CHECK_URL), so a
 # standby that lost its own connection does not take over. If the active server is up but cut off from the standby,
 # both run until the old one can reach the standby again and stops itself.
+# Give both servers static public IPs (on AWS, Elastic IPs): the standby checks
+# the address saved by setup, so a changed one looks like a failed server.
 #
 # Only one server may run at a time. Before each sync the active server asks the
 # standby whether it was promoted, and if so stops its own stack, so an old
@@ -375,6 +379,11 @@ EOF
 }
 
 cmd_setup() {
+  if [[ ! -t 0 && -n "${SUDO_USER:-}" ]] && tty_available && sudo --version 2>/dev/null | grep -q sudo-rs; then
+    die "This sudo (sudo-rs) hangs when the script is piped in. Download it first:
+  curl -fsSLO ${RELEASE_URL}/install-standby.sh
+  sudo bash install-standby.sh setup"
+  fi
   [[ -f docker-compose.yml && -f config.yaml ]] ||
     die "Run setup in the NetBird install directory (with docker-compose.yml and config.yaml)."
   INSTALL_DIR="$(pwd)"
@@ -439,6 +448,7 @@ cmd_setup() {
 
   if [[ "$AUTO_PROMOTE" == "true" ]]; then
     remote 'command -v curl >/dev/null' || die "Automatic promote needs curl on the standby."
+    check_watch_reaches_active "$back_host"
     remote "$COMMAND_PATH watch-timer on"
   else
     remote "$COMMAND_PATH watch-timer off"
@@ -471,6 +481,8 @@ EOF
   [[ "$AUTO_PROMOTE" == "true" ]] && cat <<EOF
 The standby promotes itself when this server answers neither SSH nor HTTPS for
 ${AUTO_PROMOTE_AFTER} minutes. Its checks: journalctl -u ${WATCH_UNIT}
+Keep this server's address static (an Elastic IP on AWS): if ${PUBLIC_IP}
+changes, the standby takes this server for down and promotes itself.
 
 EOF
   if [[ -n "${DNS_PROVIDER:-}" ]]; then
@@ -492,6 +504,22 @@ The database is external and is not copied: both servers use it, so give it its
 own redundancy (for example RDS Multi-AZ).
 EOF
   echo "=========================================="
+}
+
+# check_watch_reaches_active BACK_HOST: the standby must reach this server the
+# way watch does, or automatic promote would take it for down.
+check_watch_reaches_active() {
+  local back_host="$1" d ssh_ok=true https_ok=true code
+  d="$(domain)"
+  log "Checking that the standby reaches this server..."
+  remote "ssh $(ssh_opts | tr '\n' ' ') $back_host true" >/dev/null 2>&1 || ssh_ok=false
+  code="$(remote "curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve ${d}:443:${PUBLIC_IP} https://${d}/relay" 2>/dev/null)" || true
+  [[ "$code" =~ ^[1-4][0-9][0-9]$ ]] || https_ok=false
+  [[ "$ssh_ok" == "true" || "$https_ok" == "true" ]] ||
+    die "The standby reaches this server neither over SSH (${back_host}) nor over HTTPS at ${PUBLIC_IP}: automatic promote would take it for down. Check the addresses and firewall, then run setup again."
+  [[ "$ssh_ok" == "true" ]] || echo "WARNING: the standby cannot SSH to ${back_host}; promote cannot stop this server." >&2
+  [[ "$https_ok" == "true" ]] || echo "WARNING: the standby cannot reach this server over HTTPS at ${PUBLIC_IP}; check this server's public IP." >&2
+  [[ "$ssh_ok" == "false" || "$https_ok" == "false" ]] || echo "SSH and HTTPS both answer."
 }
 
 # fence_if_replaced stops this server when the standby reports it was promoted.
@@ -814,10 +842,11 @@ configure_dns() {
   # Asked even without a DNS provider: promote-hook receives the address.
   default=""
   is_ipv4 "${back_host#*@}" && default="${back_host#*@}"
-  PUBLIC_IP="$(read_value NETBIRD_PUBLIC_IP "Public IP of this server (the active one), where DNS points while it is active" "${PUBLIC_IP:-$default}")"
+  # The address just entered wins over the saved one, which may be out of date.
+  PUBLIC_IP="$(read_value NETBIRD_PUBLIC_IP "Public IP of this server (the active one), where DNS points while it is active" "${default:-$PUBLIC_IP}")"
   default=""
   is_ipv4 "${PEER_HOST#*@}" && default="${PEER_HOST#*@}"
-  PEER_PUBLIC_IP="$(read_value NETBIRD_STANDBY_PUBLIC_IP "Public IP of the standby, where DNS points after promote" "${PEER_PUBLIC_IP:-$default}")"
+  PEER_PUBLIC_IP="$(read_value NETBIRD_STANDBY_PUBLIC_IP "Public IP of the standby, where DNS points after promote" "${default:-$PEER_PUBLIC_IP}")"
   is_ipv4 "$PUBLIC_IP" && is_ipv4 "$PEER_PUBLIC_IP" || die "Give both public addresses as IPv4 addresses."
 
   DNS_PROVIDER="$(read_value NETBIRD_DNS_PROVIDER \
@@ -828,6 +857,12 @@ configure_dns() {
     return
   fi
   [[ " $DNS_PROVIDERS " == *" $DNS_PROVIDER "* ]] || die "Unknown DNS provider $DNS_PROVIDER."
+  local proxy_domain
+  proxy_domain="$(sed -n 's/^NB_PROXY_DOMAIN=//p' "$INSTALL_DIR/proxy.env" 2>/dev/null | head -1)"
+  if [[ -n "$proxy_domain" ]]; then
+    echo "Reverse proxy services (*.${proxy_domain}) move with $(domain) if *.${proxy_domain} is a CNAME"
+    echo "to $(domain). If it is an A record, add it to the list below."
+  fi
   DNS_RECORDS="$(read_value NETBIRD_DNS_RECORDS \
     "A records to point at the promoted server (space-separated)" "${DNS_RECORDS:-$(domain)}")"
   DNS_TTL="$(read_value NETBIRD_DNS_TTL "TTL for those records, in seconds" "${DNS_TTL:-60}")"
@@ -1030,7 +1065,7 @@ cmd_status() {
     echo "DNS:         ${DNS_PROVIDER} (on promote: ${DNS_RECORDS} -> ${PUBLIC_IP}, this server)"
   fi
   if [[ "$ROLE" == "standby" ]]; then
-    if [[ "$AUTO_PROMOTE" == "true" ]]; then
+    if [[ "$AUTO_PROMOTE" == "true" ]] && systemctl is-active --quiet "${WATCH_UNIT}.timer"; then
       local down=""
       [[ -f "$DOWN_SINCE" ]] && down=", active down for $(($(date +%s) - $(cat "$DOWN_SINCE")))s"
       echo "Auto promote: on (after ${AUTO_PROMOTE_AFTER} minutes${down})"

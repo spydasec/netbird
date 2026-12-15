@@ -354,3 +354,30 @@ jobs:
           args: release --config ${{ runner.temp }}/goreleaser-ui.fork.yaml --clean ${{ env.GORELEASER_FLAGS }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Package the macOS app
+        # The archives hold a bare binary. install-client.sh installs the app
+        # from <archive>_app.zip, laid out like NetBird's signed zip (a
+        # netbird_ui_darwin bundle), ad-hoc signed.
+        if: matrix.name == 'macOS'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+          APP_VERSION: ${{ needs.release.outputs.major }}.${{ needs.release.outputs.minor }}.${{ needs.release.outputs.patch }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            archives=(dist/netbird-ui_*_darwin_"$arch".tar.gz)
+            [[ ${#archives[@]} -eq 1 && -f "${archives[0]}" ]] || { echo "expected one $arch archive: ${archives[*]}" >&2; exit 1; }
+            work="$RUNNER_TEMP/app-$arch"
+            contents="$work/netbird_ui_darwin/Contents"
+            mkdir -p "$contents/MacOS" "$contents/Resources"
+            tar -xzf "${archives[0]}" -C "$contents/MacOS" netbird-ui
+            cp client/ui/build/darwin/Info.plist "$contents/Info.plist"
+            cp client/ui/build/darwin/icons.icns "$contents/Resources/icons.icns"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_VERSION" \
+              -c "Set :CFBundleShortVersionString $APP_VERSION" "$contents/Info.plist"
+            codesign --force --deep --sign - "$work/netbird_ui_darwin"
+            ditto -c -k --keepParent "$work/netbird_ui_darwin" "${archives[0]%.tar.gz}_app.zip"
+          done
+          ls -l dist/*_app.zip
+          [[ "$DRY_RUN" == "true" ]] || gh release upload "$RELEASE_TAG" dist/*_app.zip --clobber --repo "$GITHUB_REPOSITORY"

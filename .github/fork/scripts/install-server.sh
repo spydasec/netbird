@@ -235,10 +235,6 @@ configure_proxy_domain() {
   PROXY_DOMAIN="${PROXY_DOMAIN#\*.}"
   PROXY_DOMAIN="${PROXY_DOMAIN,,}"
   validate_domain_name "$PROXY_DOMAIN"
-  # Caddy passes every *.<proxy domain> connection to the reverse proxy, which
-  # would swallow the dashboard if it were one of those names.
-  [[ "${DOMAIN,,}" != *".${PROXY_DOMAIN}" || "${DOMAIN,,}" == *.*".${PROXY_DOMAIN}" ]] ||
-    die "The reverse proxy domain cannot be ${PROXY_DOMAIN}: *.${PROXY_DOMAIN} would include the dashboard (${DOMAIN})."
   resolves "nb-wildcard-check.${PROXY_DOMAIN}" ||
     die "The reverse proxy needs a wildcard DNS record: *.${PROXY_DOMAIN} must point to this server."
 }
@@ -790,7 +786,11 @@ render_caddyfile() {
 		# Services published by the reverse proxy: pass TLS through untouched.
 		listener_wrappers {
 			layer4 {
-				@passthrough tls sni *.${PROXY_DOMAIN}
+				# The NetBird domain stays with Caddy when it is one of those names.
+				@passthrough {
+					tls sni *.${PROXY_DOMAIN}
+					not tls sni ${DOMAIN}
+				}
 				route @passthrough {
 					proxy proxy:8443 {
 						proxy_protocol v2
@@ -1217,7 +1217,7 @@ EOF
   51820/udp                  reverse proxy (optional, direct peer connections)
 
 Reverse proxy: services are published on *.${PROXY_DOMAIN}. To serve another domain,
-add its name to the @passthrough line in the Caddyfile and restart Caddy.
+add its name to the "tls sni" line under @passthrough in the Caddyfile and restart Caddy.
 EOF
   fi
   if [[ "$ENABLE_CROWDSEC" == "true" ]]; then
