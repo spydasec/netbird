@@ -61,11 +61,19 @@
 # or a call to your DNS provider's API. Existing peer tunnels keep working
 # during the switch; changes made since the last sync are lost.
 #
+# Automatic promote (opt-in, asked by setup): the standby checks the active
+# server every minute, over SSH and over HTTPS on its public IP. When neither
+# answers for NETBIRD_STANDBY_AUTO_PROMOTE_AFTER minutes (default 3), it runs
+# promote --active-is-down. It first checks that it can reach a reference URL
+# itself (https://1.1.1.1, or NETBIRD_STANDBY_AUTO_PROMOTE_CHECK_URL), so a
+# standby that lost its own connection does not take over. If the active server is up but cut off from the standby,
+# both run until the old one can reach the standby again and stops itself.
+#
 # Only one server may run at a time. Before each sync the active server asks the
 # standby whether it was promoted, and if so stops its own stack, so an old
 # server that comes back does not run alongside the new one.
 #
-# Commands: setup, sync, promote, demote, status, dns check|apply.
+# Commands: setup, sync, promote, demote, status, dns check|apply, watch.
 #
 # Needs root, Docker Compose, rsync and ssh on both servers (sqlite3 too, for a
 # SQLite database). The standby is reached as root, or as a user with
@@ -79,6 +87,8 @@ CONF="/etc/netbird-standby.conf"
 STATE_DIR="/var/lib/netbird-standby"
 LOCK="/run/netbird-standby.lock"
 UNIT="netbird-standby-sync"
+WATCH_UNIT="netbird-standby-watch"
+DOWN_SINCE="/var/lib/netbird-standby/active-down-since"
 SQLITE_FILES=(store.db events.db idp.db)
 
 log() {
@@ -164,6 +174,8 @@ load_conf() {
   source "$CONF"
   : "${ROLE:?}" "${INSTALL_DIR:?}" "${PEER_HOST:=}" "${PEER_DIR:=$INSTALL_DIR}" "${SSH_KEY:?}"
   : "${INTERVAL:=5}" "${DNS_PROVIDER:=}" "${DNS_RECORDS:=}" "${DNS_TTL:=60}" "${PUBLIC_IP:=}"
+  : "${PEER_PUBLIC_IP:=}" "${AUTO_PROMOTE:=false}" "${AUTO_PROMOTE_AFTER:=3}"
+  : "${AUTO_PROMOTE_CHECK_URL:=https://1.1.1.1}"
 }
 
 # write_conf ROLE INSTALL_DIR PEER_HOST PEER_DIR PUBLIC_IP PEER_PUBLIC_IP -> the
@@ -179,6 +191,12 @@ PEER_HOST=$(printf '%q' "$3")
 PEER_DIR=$(printf '%q' "$4")
 SSH_KEY=$(printf '%q' "$SSH_KEY")
 INTERVAL=$INTERVAL
+
+# The standby promotes itself when the active server answers neither SSH nor
+# HTTPS for AUTO_PROMOTE_AFTER minutes, if it can reach AUTO_PROMOTE_CHECK_URL.
+AUTO_PROMOTE=${AUTO_PROMOTE:-false}
+AUTO_PROMOTE_AFTER=${AUTO_PROMOTE_AFTER:-3}
+AUTO_PROMOTE_CHECK_URL=$(printf '%q' "${AUTO_PROMOTE_CHECK_URL:-https://1.1.1.1}")
 
 # DNS records promote points at PUBLIC_IP (this server). DNS_PROVIDER is one of
 # cloudflare, digitalocean, route53, gcloud, rfc2136, or empty for none.
@@ -294,6 +312,40 @@ disable_timer() {
   systemctl disable --now "${UNIT}.timer" >/dev/null 2>&1 || true
 }
 
+# watch_timer on|off: the standby's automatic promote check, every minute.
+watch_timer() {
+  if [[ "$1" != "on" ]]; then
+    systemctl disable --now "${WATCH_UNIT}.timer" >/dev/null 2>&1 || true
+    rm -f "$DOWN_SINCE"
+    return
+  fi
+  cat >"/etc/systemd/system/${WATCH_UNIT}.service" <<EOF
+[Unit]
+Description=Promote the NetBird standby when the active server is down
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${COMMAND_PATH} watch
+TimeoutStartSec=30min
+EOF
+  cat >"/etc/systemd/system/${WATCH_UNIT}.timer" <<EOF
+[Unit]
+Description=Check the active NetBird server every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now "${WATCH_UNIT}.timer" >/dev/null
+}
+
 # wait_for_key shows this server's key until the standby accepts it. Without a
 # terminal it exits, and setup is run again once the key is added.
 wait_for_key() {
@@ -349,6 +401,7 @@ cmd_setup() {
     die "Give this server as user@host, or none."
   fi
   configure_dns "$back_host"
+  configure_auto_promote "$back_host"
   [[ "$(db_mode)" == "sqlite" ]] && ! command -v sqlite3 >/dev/null 2>&1 &&
     die "sqlite3 is required to copy the SQLite database (apt install sqlite3)."
 
@@ -384,6 +437,13 @@ cmd_setup() {
     chmod 600 "$home/.ssh/authorized_keys"
   fi
 
+  if [[ "$AUTO_PROMOTE" == "true" ]]; then
+    remote 'command -v curl >/dev/null' || die "Automatic promote needs curl on the standby."
+    remote "$COMMAND_PATH watch-timer on"
+  else
+    remote "$COMMAND_PATH watch-timer off"
+  fi
+
   if [[ -n "${DNS_PROVIDER:-}" ]]; then
     log "Checking DNS access from the standby..."
     remote "$COMMAND_PATH dns check" ||
@@ -406,6 +466,11 @@ Check:   sudo netbird-standby status
 
 When this server fails, run on the standby:
   sudo netbird-standby promote
+
+EOF
+  [[ "$AUTO_PROMOTE" == "true" ]] && cat <<EOF
+The standby promotes itself when this server answers neither SSH nor HTTPS for
+${AUTO_PROMOTE_AFTER} minutes. Its checks: journalctl -u ${WATCH_UNIT}
 
 EOF
   if [[ -n "${DNS_PROVIDER:-}" ]]; then
@@ -794,6 +859,12 @@ configure_dns() {
 
 cmd_promote() {
   load_conf
+  exec 9>"$LOCK"
+  flock -n 9 || die "Another netbird-standby command is running."
+  promote "$@"
+}
+
+promote() {
   [[ "$ROLE" == "standby" ]] || die "This server is already active."
   [[ -f "$STATE_DIR/last-sync" ]] || die "This standby was never synced."
   stop_old_active "$@"
@@ -803,6 +874,7 @@ cmd_promote() {
   cd "$INSTALL_DIR"
   restore_database
   set_role active
+  watch_timer off
   start_crowdsec
   docker compose up -d
   local i
@@ -852,6 +924,81 @@ in ${INSTALL_DIR}, giving the old server as the standby.
 EOF
 }
 
+# configure_auto_promote sets AUTO_PROMOTE, AUTO_PROMOTE_AFTER and AUTO_PROMOTE_CHECK_URL.
+configure_auto_promote() {
+  local back_host="$1" answer
+  answer="$(read_value NETBIRD_STANDBY_AUTO_PROMOTE \
+    "Promote the standby automatically when this server answers neither SSH nor HTTPS? (y/n)" \
+    "$([[ "${AUTO_PROMOTE:-false}" == "true" ]] && echo y || echo n)")"
+  case "${answer,,}" in
+    y | yes | true | 1) AUTO_PROMOTE=true ;;
+    n | no | false | 0 | "") AUTO_PROMOTE=false ;;
+    *) die "NETBIRD_STANDBY_AUTO_PROMOTE must be yes or no, got: $answer" ;;
+  esac
+  [[ "$AUTO_PROMOTE" == "true" ]] || return 0
+  [[ -n "$back_host" ]] || die "Automatic promote needs this server's SSH address, to check it and stop it."
+  command -v curl >/dev/null 2>&1 || die "Automatic promote needs curl."
+  AUTO_PROMOTE_AFTER="$(read_value NETBIRD_STANDBY_AUTO_PROMOTE_AFTER \
+    "Minutes without an answer before the standby takes over" "${AUTO_PROMOTE_AFTER:-3}")"
+  [[ "$AUTO_PROMOTE_AFTER" =~ ^[0-9]+$ && "$AUTO_PROMOTE_AFTER" -ge 2 ]] ||
+    die "Wait at least 2 minutes before promoting automatically."
+  # Not asked: the default suits nearly everyone. Set the variable to override it.
+  AUTO_PROMOTE_CHECK_URL="${NETBIRD_STANDBY_AUTO_PROMOTE_CHECK_URL:-${AUTO_PROMOTE_CHECK_URL:-https://1.1.1.1}}"
+  [[ "$AUTO_PROMOTE_CHECK_URL" == https://* ]] || die "NETBIRD_STANDBY_AUTO_PROMOTE_CHECK_URL must start with https://."
+}
+
+# reaches URL [CURL ARGS...]: any HTTP answer below 500 counts. A 5xx from Caddy
+# means the server behind it is down.
+reaches() {
+  local code
+  code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${@:2}" "$1" 2>/dev/null)" || true
+  [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]
+}
+
+# active_answers succeeds when the active server answers over SSH, or its
+# NetBird server answers HTTPS on its public IP.
+active_answers() {
+  remote "$COMMAND_PATH state" >/dev/null 2>&1 && return 0
+  local d
+  d="$(domain)"
+  [[ -n "$d" && -n "$PEER_PUBLIC_IP" ]] || return 1
+  reaches "https://${d}/relay" --resolve "${d}:443:${PEER_PUBLIC_IP}"
+}
+
+# cmd_watch runs every minute on the standby and promotes it once the active
+# server has been down for AUTO_PROMOTE_AFTER minutes.
+cmd_watch() {
+  load_conf
+  if [[ "$ROLE" != "standby" || "$AUTO_PROMOTE" != "true" ]]; then
+    rm -f "$DOWN_SINCE"
+    return
+  fi
+  exec 9>"$LOCK"
+  flock -n 9 || return 0
+  if active_answers; then
+    [[ -f "$DOWN_SINCE" ]] && echo "The active server answers again."
+    rm -f "$DOWN_SINCE"
+    return
+  fi
+  if ! reaches "$AUTO_PROMOTE_CHECK_URL"; then
+    echo "The active server does not answer, but neither does ${AUTO_PROMOTE_CHECK_URL}: this standby may be the one offline. Not promoting."
+    rm -f "$DOWN_SINCE"
+    return
+  fi
+  local now since
+  now="$(date +%s)"
+  mkdir -p "$STATE_DIR"
+  [[ -f "$DOWN_SINCE" ]] || echo "$now" >"$DOWN_SINCE"
+  since="$(cat "$DOWN_SINCE")"
+  if ((now - since < AUTO_PROMOTE_AFTER * 60)); then
+    echo "The active server has not answered SSH or HTTPS for $((now - since))s; promoting after $((AUTO_PROMOTE_AFTER * 60))s."
+    return
+  fi
+  echo "The active server has not answered for $((now - since))s. Promoting this standby."
+  rm -f "$DOWN_SINCE"
+  promote --active-is-down
+}
+
 cmd_demote() {
   load_conf
   log "Stopping NetBird here; this server becomes a standby."
@@ -882,6 +1029,15 @@ cmd_status() {
   else
     echo "DNS:         ${DNS_PROVIDER} (on promote: ${DNS_RECORDS} -> ${PUBLIC_IP}, this server)"
   fi
+  if [[ "$ROLE" == "standby" ]]; then
+    if [[ "$AUTO_PROMOTE" == "true" ]]; then
+      local down=""
+      [[ -f "$DOWN_SINCE" ]] && down=", active down for $(($(date +%s) - $(cat "$DOWN_SINCE")))s"
+      echo "Auto promote: on (after ${AUTO_PROMOTE_AFTER} minutes${down})"
+    else
+      echo "Auto promote: off"
+    fi
+  fi
   if [[ "$ROLE" == "standby" && -f "$STATE_DIR/last-sync" ]]; then
     echo "Last sync:   $((($(date +%s) - $(cat "$STATE_DIR/last-sync")) / 60)) minutes ago"
   elif [[ "$ROLE" == "active" ]]; then
@@ -905,6 +1061,8 @@ Usage: netbird-standby COMMAND
   demote                     stop NetBird here and make this server a standby
   status                     show this server's role, DNS and sync state
   dns check|apply            test DNS access, or point the records here
+  watch                      check the active server and promote this standby
+                             if it is down (the watch timer runs it)
 EOF
 }
 
@@ -916,7 +1074,7 @@ main() {
     usage
     return
     ;;
-  setup | sync | promote | demote | state | status | dns) ;;
+  setup | sync | promote | demote | state | status | dns | watch | watch-timer) ;;
   *)
     usage >&2
     die "Unknown command $cmd."
@@ -931,6 +1089,8 @@ main() {
   state) cmd_state ;;
   status) cmd_status ;;
   dns) cmd_dns "$@" ;;
+  watch) cmd_watch ;;
+  watch-timer) watch_timer "${1:-}" ;;
   esac
 }
 
