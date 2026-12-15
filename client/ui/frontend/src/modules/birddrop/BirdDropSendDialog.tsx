@@ -18,7 +18,7 @@ import { useStatus } from "@/contexts/StatusContext";
 import { cn } from "@/lib/cn";
 import { errorDialogFor } from "@/lib/errors";
 import { formatBytes, shortenDns } from "@/lib/formatters";
-import { EVENT_BIRDDROP_DROPPED, kindIcon } from "@/modules/birddrop/birddrop";
+import { EVENT_BIRDDROP_DROPPED, kindIcon } from "@/modules/birddrop/birddropUtils";
 
 export type PathKind = BirdDropKind.BirdDropKindFile | BirdDropKind.BirdDropKindFolder;
 export type Picked = { path: BirdDropPath; pasted: boolean; skipped: number };

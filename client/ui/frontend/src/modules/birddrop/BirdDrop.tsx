@@ -49,7 +49,7 @@ import {
     type ShownState,
     useBirdDrop,
     visibleName,
-} from "@/modules/birddrop/birddrop";
+} from "@/modules/birddrop/birddropUtils";
 import { BirdDropLinkDialog } from "@/modules/birddrop/BirdDropLinkDialog";
 import { BirdDropSendDialog } from "@/modules/birddrop/BirdDropSendDialog";
 

@@ -25,7 +25,11 @@ import { DialogHeading } from "@/components/dialog/DialogHeading";
 import { ToggleSwitch } from "@/components/switches/ToggleSwitch";
 import { cn } from "@/lib/cn";
 import { errorDialogFor } from "@/lib/errors";
-import { EVENT_BIRDDROP_DROPPED, saveFolder, useBirdDropLink } from "@/modules/birddrop/birddrop";
+import {
+    EVENT_BIRDDROP_DROPPED,
+    saveFolder,
+    useBirdDropLink,
+} from "@/modules/birddrop/birddropUtils";
 import {
     ClipboardContent,
     DropZone,

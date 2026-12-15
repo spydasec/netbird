@@ -11,7 +11,7 @@ import { Label } from "@/components/typography/Label";
 import { useSettings } from "@/contexts/SettingsContext.tsx";
 import { errorDialogFor } from "@/lib/errors";
 import { SectionGroup } from "@/modules/settings/SettingsSection.tsx";
-import { useBirdDrop } from "@/modules/birddrop/birddrop";
+import { useBirdDrop } from "@/modules/birddrop/birddropUtils";
 
 const useBirdDropPrefs = () => {
     const [prefs, setPrefs] = useState<BirdDropPreferences>(() => new BirdDropPreferences());

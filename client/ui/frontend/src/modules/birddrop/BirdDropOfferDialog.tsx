@@ -27,7 +27,7 @@ import {
     reject,
     saveFolder,
     visibleName,
-} from "@/modules/birddrop/birddrop";
+} from "@/modules/birddrop/birddropUtils";
 
 const WINDOW_WIDTH = 400;
 const ARMING_MS = 800;
