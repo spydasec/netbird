@@ -44,10 +44,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/netbirdio/netbird/client/embed"
+	"github.com/netbirdio/netbird/encryption/certwatch"
 	"github.com/netbirdio/netbird/proxy/internal/accesslog"
 	"github.com/netbirdio/netbird/proxy/internal/acme"
 	"github.com/netbirdio/netbird/proxy/internal/auth"
-	"github.com/netbirdio/netbird/proxy/internal/certwatch"
 	"github.com/netbirdio/netbird/proxy/internal/conntrack"
 	"github.com/netbirdio/netbird/proxy/internal/crowdsec"
 	"github.com/netbirdio/netbird/proxy/internal/debug"
@@ -60,6 +60,7 @@ import (
 	mwbuiltin "github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
 	"github.com/netbirdio/netbird/proxy/internal/netutil"
 	"github.com/netbirdio/netbird/proxy/internal/proxy"
+	"github.com/netbirdio/netbird/proxy/internal/ratelimit"
 	"github.com/netbirdio/netbird/proxy/internal/restrict"
 	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
 	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
@@ -87,6 +88,7 @@ type Server struct {
 	acme              *acme.Manager
 	staticCertWatcher *certwatch.Watcher
 	auth              *auth.Middleware
+	limiter           *ratelimit.Limiter
 	http              *http.Server
 	https             *http.Server
 	debug             *http.Server
@@ -253,6 +255,9 @@ type Server struct {
 	// CredentialRateLimits bounds PIN, password and header credential
 	// guessing per service. Zero fields keep the built-in defaults.
 	CredentialRateLimits CredentialRateLimits
+	// SourceRateLimits bounds what one client source may do across every
+	// service on the instance. The zero value is off.
+	SourceRateLimits SourceRateLimits
 	// MiddlewareCaptureBudgetBytes overrides the proxy-wide in-flight capture
 	// budget passed to middleware.NewManager. Zero or negative values fall
 	// back to defaultMiddlewareCaptureBudgetBytes (256 MiB).
@@ -360,6 +365,9 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("credential rate limits: %w", err)
 	}
+	if err := s.SourceRateLimits.Validate(); err != nil {
+		return fmt.Errorf("source rate limits: %w", err)
+	}
 
 	s.startMu.Lock()
 	if s.started {
@@ -421,6 +429,9 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	s.auth = auth.NewMiddleware(s.Logger, s.mgmtClient, s.geo, authOpts...)
+	if err := s.initRateLimiter(); err != nil {
+		return err
+	}
 	s.accessLog = accesslog.NewLogger(s.mgmtClient, s.Logger, s.TrustedProxies)
 
 	s.startDebugEndpoint()
@@ -440,6 +451,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mainRouter = nbtcp.NewRouter(s.Logger, s.resolveDialFunc, ln.Addr())
 	s.mainRouter.SetObserver(s.meter)
 	s.mainRouter.SetAccessLogger(s.accessLog)
+	s.applyConnLimiter(s.mainRouter)
 	close(s.routerReady)
 
 	s.https = &http.Server{
@@ -648,6 +660,7 @@ func (s *Server) buildHandlerChain() http.Handler {
 	handler := http.Handler(s.proxy)
 	handler = s.auth.Protect(handler)
 	handler = web.AssetHandler(handler)
+	handler = s.rateLimitMiddleware(handler)
 	handler = s.accessLog.Middleware(handler)
 	handler = s.meter.Middleware(handler)
 	return s.hijackTracker.Middleware(handler)
@@ -1077,13 +1090,15 @@ func (s *Server) shutdownCrowdSec() {
 }
 
 // resolveDialFunc returns a DialContextFunc that dials through the
-// NetBird tunnel for the given account.
+// NetBird tunnel for the given account. The UDP relay keeps the returned
+// function for its lifetime, so it must not bind to one client instance.
 func (s *Server) resolveDialFunc(accountID types.AccountID) (types.DialContextFunc, error) {
-	client, ok := s.netbird.GetClient(accountID)
-	if !ok {
+	if !s.netbird.HasClient(accountID) {
 		return nil, fmt.Errorf("no client for account %s", accountID)
 	}
-	return client.DialContext, nil
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return s.netbird.DialContext(ctx, accountID, network, addr)
+	}, nil
 }
 
 // initPrivateInbound wires per-account inbound listeners when --private
@@ -1168,6 +1183,7 @@ func (s *Server) getOrCreatePortRouter(ctx context.Context, port uint16) (*nbtcp
 	router := nbtcp.NewPortRouter(s.Logger, s.resolveDialFunc)
 	router.SetObserver(s.meter)
 	router.SetAccessLogger(s.accessLog)
+	s.applyConnLimiter(router)
 	portCtx, cancel := context.WithCancel(s.portRouterContext(ctx))
 
 	s.portRouters[port] = &portRouter{

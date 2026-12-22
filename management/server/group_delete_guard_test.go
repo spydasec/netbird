@@ -13,7 +13,7 @@ import (
 )
 
 func TestDeleteGroups_RespectsGuards(t *testing.T) {
-	am, _ := createManagerWithNetworkMapStore(t)
+	am, _, _ := createManagerWithNetworkMapStore(t)
 	manager, account, err := initTestGroupAccount(am)
 	require.NoError(t, err)
 	ctx := context.Background()

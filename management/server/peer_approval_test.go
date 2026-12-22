@@ -21,7 +21,7 @@ func newPeerApprovalManager(t *testing.T) (*DefaultAccountManager, *types.Accoun
 
 	v, err := validator.NewIntegratedValidator(ctx, nil, nil, nil, nil)
 	require.NoError(t, err)
-	manager, _ := createManagerWithNetworkMapStoreAndValidator(t, v)
+	manager, _, _ := createManagerWithNetworkMapStoreAndValidator(t, v)
 
 	account, err := createAccount(manager, "peer_approval", userID, "")
 	require.NoError(t, err)
@@ -55,7 +55,10 @@ func storedPeer(t *testing.T, manager *DefaultAccountManager, accountID, peerID 
 
 func visiblePeers(t *testing.T, manager *DefaultAccountManager, accountID string, p *nbpeer.Peer) []string {
 	t.Helper()
-	_, networkMap, _, _, err := manager.SyncPeer(context.Background(), types.PeerSync{WireGuardPubKey: p.Key, Meta: p.Meta}, accountID)
+	ctx := context.Background()
+	synced, notValid, _, _, err := manager.SyncPeer(ctx, types.PeerSync{WireGuardPubKey: p.Key, Meta: p.Meta}, accountID)
+	require.NoError(t, err)
+	networkMap, _, _, err := manager.networkMapController.GetValidatedPeerWithMap(ctx, notValid, accountID, synced.ID)
 	require.NoError(t, err)
 	var ids []string
 	for _, rp := range networkMap.Peers {

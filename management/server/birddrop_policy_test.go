@@ -28,7 +28,7 @@ type birdDropFixture struct {
 func newBirdDropFixture(t *testing.T) *birdDropFixture {
 	t.Helper()
 	ctx := context.Background()
-	am, _ := createManagerWithNetworkMapStore(t)
+	am, _, _ := createManagerWithNetworkMapStore(t)
 
 	account, err := createAccount(am, "birddrop", userID, "")
 	require.NoError(t, err)
@@ -67,7 +67,10 @@ func (f *birdDropFixture) birdDropReach(t *testing.T, from, to *nbpeer.Peer) boo
 
 func (f *birdDropFixture) reachOnPort(t *testing.T, from, to *nbpeer.Peer, port int) bool {
 	t.Helper()
-	_, nm, _, _, err := f.am.SyncPeer(context.Background(), types.PeerSync{WireGuardPubKey: from.Key, Meta: from.Meta}, f.accountID)
+	ctx := context.Background()
+	synced, notValid, _, _, err := f.am.SyncPeer(ctx, types.PeerSync{WireGuardPubKey: from.Key, Meta: from.Meta}, f.accountID)
+	require.NoError(t, err)
+	nm, _, _, err := f.am.networkMapController.GetValidatedPeerWithMap(ctx, notValid, f.accountID, synced.ID)
 	require.NoError(t, err)
 	for _, rule := range nm.FirewallRules {
 		if rule.PeerIP == to.IP.String() && rule.Port == strconv.Itoa(port) && rule.Protocol == string(types.PolicyRuleProtocolTCP) {

@@ -6,8 +6,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	nbgrpc "github.com/netbirdio/netbird/client/grpc"
+	"github.com/netbirdio/netbird/client/net/connectproxy"
 	"github.com/netbirdio/netbird/flow/proto"
 	"github.com/netbirdio/netbird/util/embeddedroots"
 	"github.com/netbirdio/netbird/util/wsproxy"
@@ -74,8 +77,8 @@ func NewClient(addr, payload, signature string, interval time.Duration) (*GRPCCl
 		grpc.WithDefaultServiceConfig(`{"healthCheckConfig": {"serviceName": ""}}`),
 	)
 
-	target := dialTarget(parsedURL.Host)
-	conn, err := grpc.NewClient(target, opts...)
+	target := withDefaultPort(parsedURL.Host)
+	conn, err := grpc.NewClient(dialTarget(target), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("creating new grpc client: %w", err)
 	}
@@ -201,7 +204,7 @@ func (c *GRPCClient) recreateConnection() error {
 		return backoff.Permanent(ErrClientClosed)
 	}
 
-	conn, err := grpc.NewClient(c.target, c.opts...)
+	conn, err := grpc.NewClient(dialTarget(c.target), c.opts...)
 	if err != nil {
 		c.mu.Unlock()
 		return fmt.Errorf("create new connection: %w", err)
@@ -312,11 +315,26 @@ func isContextDone(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// dialTarget keeps gRPC's DNS resolver away from the browser build, which cannot
-// do DNS lookups; its WebSocket dialer resolves the host instead.
-func dialTarget(host string) string {
-	if runtime.GOOS == "js" {
-		return "passthrough:///" + host
+// dialTarget keeps the hostname intact up to the dialer. The browser build cannot
+// do DNS lookups, and with a proxy the default dns resolver would hand the dialer
+// a resolved address that NO_PROXY hostnames cannot match.
+func dialTarget(target string) string {
+	if runtime.GOOS == "js" || connectproxy.Configured() {
+		return "passthrough:///" + target
 	}
-	return host
+	return target
+}
+
+// withDefaultPort adds the port the gRPC dns resolver assumes, so the target
+// reads the same to every resolver and to a proxy CONNECT request. An empty
+// port counts as missing.
+func withDefaultPort(hostport string) string {
+	host, port, err := net.SplitHostPort(hostport)
+	if err == nil && port != "" {
+		return hostport
+	}
+	if err != nil {
+		host = hostport
+	}
+	return net.JoinHostPort(strings.Trim(host, "[]"), "443")
 }
