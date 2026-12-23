@@ -69,6 +69,22 @@ def replace_once(text: str, old: str, new: str, script: str) -> str:
 UI_FUNCTIONS = r"""UI_VARIANT=""
 UI_PKG_TOOL=""
 NB_INSTALLED_PACKAGES=false
+NB_UI_WAS_RUNNING=false
+
+# Starts the desktop app again when the update stopped it.
+restart_netbird_ui() {
+    $NB_UI_WAS_RUNNING || return 0
+    if [ "$(id -u)" -eq 0 ]; then
+        echo "Start the NetBird UI again: the update ran as root, not as your user"
+        return 0
+    fi
+    echo "Starting the NetBird UI again"
+    if [ "$OS_TYPE" = "darwin" ]; then
+        open "/Applications/NetBird UI.app" || true
+    elif command -v netbird-ui > /dev/null; then
+        nohup netbird-ui > /dev/null 2>&1 &
+    fi
+}
 
 # Prints the version the package manager would install, or nothing.
 ui_pkg_version() {
@@ -302,7 +318,11 @@ def install_client_sh(owner: str) -> str:
         ("install_native_binaries() {\n", UI_FUNCTIONS + "install_native_binaries() {\n"),
         (
             'echo "The installation will be performed using binary files"',
-            'echo "The installation will use the release\'s packages where this system supports them, otherwise its binaries"',
+            'if [ "$OS_TYPE" = "linux" ]; then\n'
+            '        echo "The installation will use the release\'s packages where this system supports them, otherwise its binaries"\n'
+            '      else\n'
+            '        echo "The installation will be performed using binary files"\n'
+            '      fi',
         ),
         # Linux systems with apt, dnf, yum, zypper or pacman get the release's
         # packages; the binaries remain the fallback.
@@ -321,7 +341,20 @@ def install_client_sh(owner: str) -> str:
             "      if ! $NB_INSTALLED_PACKAGES; then\n"
             "        ${SUDO} netbird service install\n"
             "        ${SUDO} netbird service start\n"
-            "      fi\n",
+            "      fi\n"
+            "      restart_netbird_ui\n",
+        ),
+        # Remember a running UI, so the update can start it again.
+        (
+            '    echo "NetBird UI is running with PID $NB_UI_PROC. Stopping it..."\n',
+            '    echo "NetBird UI is running with PID $NB_UI_PROC. Stopping it..."\n'
+            "    NB_UI_WAS_RUNNING=true\n",
+        ),
+        # get_release runs in a command substitution, so TAG_NAME is never set
+        # here: print the version it returned.
+        (
+            'echo "Using the following tag name for binary installation: ${TAG_NAME}"',
+            'echo "Using the following tag name for binary installation: ${VERSION}"',
         ),
         # A UI that cannot be installed must not stop the client install.
         (
