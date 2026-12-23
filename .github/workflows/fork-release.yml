@@ -263,7 +263,9 @@ jobs:
             packages: libgtk-3-dev libwebkit2gtk-4.1-dev
             wails_tags: gtk3
           - name: macOS
-            runner: macos-latest
+            # The repo variable MACOS_RUNNER (e.g. a self-hosted runner's label)
+            # overrides GitHub's often busy macOS pool.
+            runner: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
             config: .goreleaser_ui_darwin.yaml
     name: Desktop app (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
