@@ -64,9 +64,11 @@ def replace_once(text: str, old: str, new: str, script: str) -> str:
     return text.replace(old, new)
 
 
-# Shell functions added to install-client.sh for the Linux desktop app.
+# Shell functions added to install-client.sh for the Linux desktop app and
+# the release packages.
 UI_FUNCTIONS = r"""UI_VARIANT=""
 UI_PKG_TOOL=""
+NB_INSTALLED_PACKAGES=false
 
 # Prints the version the package manager would install, or nothing.
 ui_pkg_version() {
@@ -78,7 +80,10 @@ ui_pkg_version() {
     esac
 }
 
-install_ui_libraries() {
+# Picks the UI build for this system: sets UI_VARIANT ("" or -gtk3) and
+# UI_LIBS, which stays empty when no supported package manager is found.
+select_ui_variant() {
+    UI_LIBS=""
     for tool in apt-get dnf yum zypper pacman; do
         if command -v "$tool" > /dev/null; then
             UI_PKG_TOOL="$tool"
@@ -111,6 +116,11 @@ install_ui_libraries() {
         echo "this system's package manager provides neither"
         return 1
     fi
+}
+
+install_ui_libraries() {
+    select_ui_variant || return 1
+    [ -n "$UI_LIBS" ] || return 0
 
     echo "Installing the NetBird UI libraries: $UI_LIBS xdg-utils"
     case "$UI_PKG_TOOL" in
@@ -121,9 +131,122 @@ install_ui_libraries() {
     esac
 }
 
+# NetBird's .pkg and Homebrew cask install the app as NetBird.app, while fork
+# releases install NetBird UI.app: an old NetBird.app would keep running.
+remove_upstream_macos_app() {
+    OLD_APP="/Applications/NetBird.app"
+    [ -d "$OLD_APP" ] || return 0
+    echo "Removing $OLD_APP from an earlier NetBird install"
+    pkill -f "$OLD_APP/Contents/MacOS/" 2>/dev/null || true
+    ${SUDO} rm -rf "$OLD_APP"
+}
+
+# Prints the release package format this system installs, or nothing.
+release_package_format() {
+    [ "$OS_TYPE" = "linux" ] || return 0
+    # Atomic systems cannot install packages into their read-only /usr.
+    [ -e /run/ostree-booted ] && return 0
+    if command -v pacman > /dev/null; then
+        echo "pkg.tar.zst"
+    elif command -v apt-get > /dev/null && command -v dpkg > /dev/null; then
+        echo "deb"
+    elif command -v dnf > /dev/null || command -v yum > /dev/null || command -v zypper > /dev/null; then
+        echo "rpm"
+    fi
+}
+
+# Downloads release package $1 into NB_TMPDIR and adds it to PKG_FILES.
+fetch_release_package() {
+    file="$1_${VERSION#v}_${OS_TYPE}_${ARCH}.${PKG_FORMAT}"
+    echo "Downloading $file"
+    curl -fsSL --proto "$PROTO_HTTPS" --proto-redir "$PROTO_HTTPS" \
+        -o "${NB_TMPDIR}/$file" "https://github.com/${OWNER}/${REPO}/releases/download/${VERSION}/$file" || return 1
+    PKG_FILES="$PKG_FILES ${NB_TMPDIR}/$file"
+}
+
+# Installs the release's .deb, .rpm or Arch package with the system package
+# manager, so it tracks, upgrades and removes NetBird and pulls in the UI
+# libraries. Returns non-zero, having changed nothing, when the binaries
+# should be installed instead. Called from an if, so errexit is off here.
+install_release_packages() {
+    PKG_FORMAT="$(release_package_format)"
+    [ -n "$PKG_FORMAT" ] || return 1
+    VERSION=$(get_release "$NETBIRD_RELEASE")
+    [ -n "$VERSION" ] || return 1
+
+    PKG_FILES=""
+    fetch_release_package netbird || {
+        echo "No $PKG_FORMAT package for $ARCH in $VERSION: installing the binaries"
+        return 1
+    }
+    if ! $SKIP_UI_APP; then
+        if select_ui_variant && [ -n "$UI_PKG_TOOL" ] && fetch_release_package "netbird-ui${UI_VARIANT}"; then
+            :
+        else
+            echo "Warning: no NetBird UI package for this system, installing the CLI only" >&2
+        fi
+    fi
+
+    # A service left by an earlier binary install would make the packages'
+    # own service install fail.
+    if [ -x "$(command -v netbird)" ]; then
+        ${SUDO} netbird service stop > /dev/null 2>&1 || true
+        ${SUDO} netbird service uninstall > /dev/null 2>&1 || true
+    fi
+
+    echo "Installing $PKG_FILES"
+    pkg_status=0
+    case "$PKG_FORMAT" in
+        pkg.tar.zst)
+            # Binaries from an earlier install belong to no package.
+            # shellcheck disable=SC2086 # a list of file paths
+            ${SUDO} pacman -U --noconfirm --needed \
+                --overwrite /usr/bin/netbird --overwrite /usr/bin/netbird-ui $PKG_FILES || pkg_status=$?
+        ;;
+        deb)
+            # shellcheck disable=SC2086
+            ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get install -y $PKG_FILES || pkg_status=$?
+        ;;
+        rpm)
+            if command -v dnf > /dev/null; then
+                # shellcheck disable=SC2086
+                ${SUDO} dnf -y install $PKG_FILES || pkg_status=$?
+            elif command -v yum > /dev/null; then
+                # shellcheck disable=SC2086
+                ${SUDO} yum -y install $PKG_FILES || pkg_status=$?
+            else
+                # shellcheck disable=SC2086
+                ${SUDO} zypper -n install --allow-unsigned-rpm $PKG_FILES || pkg_status=$?
+            fi
+        ;;
+    esac
+
+    # A failing package script makes some package managers (zypper) report an
+    # error for a package they did install: ask the package database instead.
+    if ! release_package_installed; then
+        echo "Warning: the $PKG_FORMAT packages could not be installed (exit status $pkg_status): installing the binaries" >&2
+        return 1
+    fi
+    if [ "$pkg_status" -ne 0 ]; then
+        echo "Warning: the package manager reported an error (exit status $pkg_status), but NetBird is installed" >&2
+    fi
+    NB_INSTALLED_PACKAGES=true
+}
+
+release_package_installed() {
+    case "$PKG_FORMAT" in
+        pkg.tar.zst) pacman -Q netbird > /dev/null 2>&1 ;;
+        deb) dpkg-query -W -f '${Status}' netbird 2>/dev/null | grep -q "install ok installed" ;;
+        rpm) rpm -q netbird > /dev/null 2>&1 ;;
+    esac
+}
+
 install_ui_app() {
     if [ "$OS_TYPE" = "linux" ]; then
         install_ui_libraries
+    fi
+    if [ "$OS_TYPE" = "darwin" ]; then
+        remove_upstream_macos_app
     fi
     download_release_binary "$UI_APP"
 }
@@ -177,6 +300,29 @@ def install_client_sh(owner: str) -> str:
             "install_ui install_ui_app",
         ),
         ("install_native_binaries() {\n", UI_FUNCTIONS + "install_native_binaries() {\n"),
+        (
+            'echo "The installation will be performed using binary files"',
+            'echo "The installation will use the release\'s packages where this system supports them, otherwise its binaries"',
+        ),
+        # Linux systems with apt, dnf, yum, zypper or pacman get the release's
+        # packages; the binaries remain the fallback.
+        (
+            '    # download and copy binaries to INSTALL_DIR\n    download_release_binary "$CLI_APP"\n',
+            "    if install_release_packages; then\n        return 0\n    fi\n\n"
+            '    # download and copy binaries to INSTALL_DIR\n    download_release_binary "$CLI_APP"\n',
+        ),
+        # The packages install and start the service themselves.
+        (
+            'if [ "$PACKAGE_MANAGER" != "rpm-ostree" ] && [ "$PACKAGE_MANAGER" != "pkg" ]; then\n',
+            'if [ "$PACKAGE_MANAGER" != "rpm-ostree" ] && [ "$PACKAGE_MANAGER" != "pkg" ] && ! $NB_INSTALLED_PACKAGES; then\n',
+        ),
+        (
+            "      ${SUDO} netbird service install\n      ${SUDO} netbird service start\n",
+            "      if ! $NB_INSTALLED_PACKAGES; then\n"
+            "        ${SUDO} netbird service install\n"
+            "        ${SUDO} netbird service start\n"
+            "      fi\n",
+        ),
         # A UI that cannot be installed must not stop the client install.
         (
             '              INSTALL_DIR="/usr/bin"\n',
