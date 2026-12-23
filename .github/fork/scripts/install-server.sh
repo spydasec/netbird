@@ -807,11 +807,14 @@ render_caddyfile() {
 	admin off${global_extra}
 	servers {${listener_wrappers}
 		protocols h1 h2c h2 h3
-		# gRPC and relay connections are long-lived streams.
+		# gRPC and relay connections are long-lived streams. Since Caddy 2.11.9
+		# the *_idle timeouts default to 1m, which resets idle Signal streams.
 		timeouts {
 			read_body 0
+			read_body_idle -1s
 			read_header 0
 			write 0
+			write_idle -1s
 			idle 0
 		}
 	}
