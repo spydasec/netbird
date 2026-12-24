@@ -20,19 +20,19 @@ import (
 
 const prefetchTestDomain = "prefetch.example.test"
 
-type recordingNotifier struct {
+type prefetchNotifier struct {
 	mu    sync.Mutex
 	calls []string
 }
 
-func (n *recordingNotifier) NotifyCertificateIssued(_ context.Context, _ types.AccountID, serviceID types.ServiceID, domain string, _ time.Time) error {
+func (n *prefetchNotifier) NotifyCertificateIssued(_ context.Context, _ types.AccountID, serviceID types.ServiceID, domain string, _ time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.calls = append(n.calls, string(serviceID)+" "+domain)
 	return nil
 }
 
-func (n *recordingNotifier) Calls() []string {
+func (n *prefetchNotifier) Calls() []string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return append([]string(nil), n.calls...)
@@ -68,7 +68,7 @@ func TestPrefetch_CertificateIssuedElsewhereIsReported(t *testing.T) {
 		_ = os.Rename(filepath.Join(staging, prefetchTestDomain), filepath.Join(certDir, prefetchTestDomain))
 	}
 
-	notifier := &recordingNotifier{}
+	notifier := &prefetchNotifier{}
 	mgr, logs := newPrefetchManager(t, certDir, ca, notifier)
 	mgr.AddDomain(domain.Domain(prefetchTestDomain), types.AccountID("acc"), types.ServiceID("svc"))
 
