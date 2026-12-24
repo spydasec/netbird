@@ -344,6 +344,15 @@ def install_client_sh(owner: str) -> str:
             "      fi\n"
             "      restart_netbird_ui\n",
         ),
+        # Release packages installed by hand leave no install.conf: update them
+        # like an installer-made install instead of refusing.
+        (
+            '  if ${SUDO} test -f "$1" && ${SUDO} grep -q "package_manager=bin" "$1" ; then\n    return 0\n',
+            '  if ${SUDO} test -f "$1" && ${SUDO} grep -q "package_manager=bin" "$1" ; then\n    return 0\n'
+            '  elif ! ${SUDO} test -f "$1" && PKG_FORMAT="$(release_package_format)" &&\n'
+            '      [ -n "$PKG_FORMAT" ] && release_package_installed; then\n'
+            "    return 0\n",
+        ),
         # Remember a running UI, so the update can start it again.
         (
             '    echo "NetBird UI is running with PID $NB_UI_PROC. Stopping it..."\n',
