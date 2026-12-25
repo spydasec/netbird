@@ -53,6 +53,7 @@ SERVICE_SCRIPTS = [
     "install-signal.sh",
     "install-proxy.sh",
     "install-standby.sh",
+    "update-wasm.sh",
     "install-client.ps1",
 ]
 

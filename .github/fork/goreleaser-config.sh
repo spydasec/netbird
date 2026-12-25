@@ -40,7 +40,7 @@ out=${2:-.goreleaser.fork.yaml}
 : "${DOCKERHUB_NAMESPACE:?set DOCKERHUB_NAMESPACE, e.g. spydasec}"
 : "${GHCR_NAMESPACE:?set GHCR_NAMESPACE, e.g. spydasec}"
 : "${FORK_RELEASE_FILES:?set FORK_RELEASE_FILES to the directory release-scripts.py wrote}"
-for f in install-client.sh install-client.ps1 install-server.sh install-relay.sh install-signal.sh install-proxy.sh install-standby.sh version; do
+for f in install-client.sh install-client.ps1 install-server.sh install-relay.sh install-signal.sh install-proxy.sh install-standby.sh update-wasm.sh version; do
   [[ -f "$FORK_RELEASE_FILES/$f" ]] || { echo "error: $FORK_RELEASE_FILES/$f is missing" >&2; exit 1; }
 done
 GITHUB_OWNER=${GITHUB_OWNER:-$GHCR_NAMESPACE}
@@ -102,6 +102,8 @@ yq '
     "```sh\ncurl -fsSL " + $dl + "/install-server.sh | bash\n```\n\n" +
     "Standby server for failover: run it in the install directory of the server, then `netbird-standby promote` on the standby when the server fails:\n\n" +
     "```sh\ncurl -fsSLO " + $dl + "/install-standby.sh\nsudo bash install-standby.sh setup\n```\n\n" +
+    "Update the browser client (browser SSH and RDP) on a server: run it in the install directory of the server:\n\n" +
+    "```sh\ncurl -fsSLO " + $dl + "/update-wasm.sh\nbash update-wasm.sh\n```\n\n" +
     "Standalone services (Docker), each on its own host:\n\n" +
     "```sh\n" +
     "curl -fsSL " + $dl + "/install-relay.sh | bash\n" +
