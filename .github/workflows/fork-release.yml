@@ -379,6 +379,13 @@ jobs:
           security import "$p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
           rm -f "$p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" > /dev/null
+          # A runner service has no login session, and there codesign can only
+          # reach a key in a searched keychain (errSecInternalComponent).
+          # Restored by the cleanup step.
+          security list-keychains -d user | sed 's/^ *"//; s/" *$//' > "$RUNNER_TEMP/keychains.orig"
+          keychains=()
+          while IFS= read -r k; do keychains+=("$k"); done < "$RUNNER_TEMP/keychains.orig"
+          security list-keychains -d user -s "$kc" ${keychains[@]+"${keychains[@]}"}
           # Self-signed, so not "valid" (-v): pick it by hash.
           identity=$(security find-identity -p codesigning "$kc" | awk '/^ *[0-9]+\)/ {print $2; exit}')
           [[ "$identity" =~ ^[0-9A-F]{40}$ ]] || { echo "MACOS_SIGN_P12 holds no code-signing identity" >&2; exit 1; }
@@ -448,4 +455,12 @@ jobs:
           gh release upload "$RELEASE_TAG" "${archives[@]}" "$dl/$sums" --clobber --repo "$GITHUB_REPOSITORY"
       - name: Remove the signing keychain
         if: always() && matrix.name == 'macOS'
-        run: '[[ -z "${SIGN_KEYCHAIN:-}" ]] || security delete-keychain "$SIGN_KEYCHAIN"'
+        run: |
+          orig="$RUNNER_TEMP/keychains.orig"
+          if [[ -f "$orig" ]]; then
+            keychains=()
+            while IFS= read -r k; do keychains+=("$k"); done < "$orig"
+            security list-keychains -d user -s ${keychains[@]+"${keychains[@]}"}
+            rm -f "$orig"
+          fi
+          [[ -z "${SIGN_KEYCHAIN:-}" ]] || security delete-keychain "$SIGN_KEYCHAIN"
