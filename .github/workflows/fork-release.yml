@@ -19,6 +19,7 @@
 #     archives and .deb/.rpm/Arch packages), Windows and macOS, added to the
 #     same release by the release_ui jobs. Unsigned: NetBird signs its own
 #     builds and makes the Windows/macOS installers in a private pipeline.
+#     The macOS CLI and app are signed with the self-signed certificate
 #
 # Dry run: start "Fork release" by hand from the Actions tab to build
 # everything (binaries, packages, all images) without publishing anything.
@@ -354,10 +355,38 @@ jobs:
           args: release --config ${{ runner.temp }}/goreleaser-ui.fork.yaml --clean ${{ env.GORELEASER_FLAGS }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load the macOS signing certificate
+        if: matrix.name == 'macOS'
+        env:
+          CERT_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CERT_P12" ]]; then
+            echo "::warning::MACOS_SIGN_P12 is not set: macOS builds are ad-hoc signed and lose their permissions on every update"
+            echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(openssl rand -hex 24)
+          echo "::add-mask::$kc_pass"
+          p12="$RUNNER_TEMP/signing.p12"
+          printf '%s' "$CERT_P12" | base64 --decode > "$p12"
+          security create-keychain -p "$kc_pass" "$kc"
+          echo "SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kc_pass" "$kc"
+          security import "$p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" > /dev/null
+          # Self-signed, so not "valid" (-v): pick it by hash.
+          identity=$(security find-identity -p codesigning "$kc" | awk '/^ *[0-9]+\)/ {print $2; exit}')
+          [[ "$identity" =~ ^[0-9A-F]{40}$ ]] || { echo "MACOS_SIGN_P12 holds no code-signing identity" >&2; exit 1; }
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
       - name: Package the macOS app
         # The archives hold a bare binary. install-client.sh installs the app
         # from <archive>_app.zip, laid out like NetBird's signed zip (a
-        # netbird_ui_darwin bundle), ad-hoc signed.
+        # netbird_ui_darwin bundle), signed with MACOS_SIGN_P12.
         if: matrix.name == 'macOS'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -376,8 +405,47 @@ jobs:
             cp client/ui/build/darwin/icons.icns "$contents/Resources/icons.icns"
             /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_VERSION" \
               -c "Set :CFBundleShortVersionString $APP_VERSION" "$contents/Info.plist"
-            codesign --force --deep --sign - "$work/netbird_ui_darwin"
+            sign=(--sign "$SIGN_IDENTITY")
+            [[ -z "${SIGN_KEYCHAIN:-}" ]] || sign+=(--keychain "$SIGN_KEYCHAIN")
+            codesign --force --deep "${sign[@]}" "$work/netbird_ui_darwin"
+            codesign --verify --deep --strict "$work/netbird_ui_darwin"
             ditto -c -k --keepParent "$work/netbird_ui_darwin" "${archives[0]%.tar.gz}_app.zip"
           done
           ls -l dist/*_app.zip
           [[ "$DRY_RUN" == "true" ]] || gh release upload "$RELEASE_TAG" dist/*_app.zip --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Sign the macOS CLI
+        if: matrix.name == 'macOS' && github.event_name != 'workflow_dispatch' && env.SIGN_KEYCHAIN != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          sums="netbird_${version}_checksums.txt"
+          dl="$RUNNER_TEMP/cli"
+          rm -rf "$dl"
+          mkdir -p "$dl"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$dl" \
+            -p "$sums" -p "netbird_${version}_darwin_*.tar.gz"
+          shopt -s nullglob
+          archives=("$dl"/netbird_"$version"_darwin_*.tar.gz)
+          (( ${#archives[@]} > 0 )) || { echo "no macOS CLI archives in $RELEASE_TAG" >&2; exit 1; }
+          for archive in "${archives[@]}"; do
+            name=$(basename "$archive")
+            work="$dl/${name%.tar.gz}"
+            mkdir "$work"
+            tar -xzf "$archive" -C "$work"
+            codesign --force --sign "$SIGN_IDENTITY" --keychain "$SIGN_KEYCHAIN" \
+              --identifier io.netbird.cli "$work/netbird"
+            codesign --verify --strict "$work/netbird"
+            # Same entries as the original: no directory entries of its own.
+            tar -tzf "$archive" > "$work.list"
+            COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$archive" -n -C "$work" -T "$work.list"
+            sum=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+            awk -v n="$name" -v s="$sum" '$2 == n {$0 = s "  " n; found = 1} {print} END {exit !found}' \
+              "$dl/$sums" > "$dl/$sums.new"
+            mv "$dl/$sums.new" "$dl/$sums"
+          done
+          gh release upload "$RELEASE_TAG" "${archives[@]}" "$dl/$sums" --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Remove the signing keychain
+        if: always() && matrix.name == 'macOS'
+        run: '[[ -z "${SIGN_KEYCHAIN:-}" ]] || security delete-keychain "$SIGN_KEYCHAIN"'
