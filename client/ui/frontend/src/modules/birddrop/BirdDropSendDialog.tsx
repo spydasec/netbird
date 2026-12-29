@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Events } from "@wailsio/runtime";
 import { CheckIcon, RefreshCwIcon, UploadIcon, XIcon } from "lucide-react";
@@ -36,6 +36,7 @@ export const BirdDropSendDialog = ({
     const [picked, setPicked] = useState<Picked | null>(null);
     const [clip, setClip] = useState<BirdDropClipboard | null>(null);
     const [busy, setBusy] = useState(false);
+    const searchRef = useRef<HTMLInputElement>(null);
 
     const readClipboard = useCallback(async () => {
         const c = await BirdDrop.ReadClipboard();
@@ -56,11 +57,17 @@ export const BirdDropSendDialog = ({
         }
     };
 
-    // Ctrl+V or Cmd+V anywhere in the dialog except a text field.
+    // Ctrl+V or Cmd+V anywhere in the dialog except a text field. The peer
+    // search has focus on open, so it counts as outside until typed in.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v") return;
-            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+            const target = e.target;
+            const emptySearch = target === searchRef.current && searchRef.current?.value === "";
+            if (
+                !emptySearch &&
+                (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
+            )
                 return;
             e.preventDefault();
             readClipboard()
@@ -135,7 +142,10 @@ export const BirdDropSendDialog = ({
                 maxWidthClass={"max-w-md"}
                 className={"min-w-0 py-5"}
                 srTitle={t("birdDrop.send.title")}
-                onOpenAutoFocus={(e) => e.preventDefault()}
+                onOpenAutoFocus={(e) => {
+                    e.preventDefault();
+                    searchRef.current?.focus();
+                }}
                 data-file-drop-target={""}
             >
                 <div className={"flex flex-col gap-4 px-5"}>
@@ -145,7 +155,7 @@ export const BirdDropSendDialog = ({
                             {t("birdDrop.send.description")}
                         </DialogDescription>
                     </div>
-                    <PeerList selected={peer} onSelect={setPeer} />
+                    <PeerList selected={peer} onSelect={setPeer} searchRef={searchRef} />
                     <KindTabs kind={kind} onChange={changeKind} />
                     {kind === BirdDropKind.BirdDropKindClipboard ? (
                         <ClipboardContent
@@ -236,9 +246,11 @@ export const KindTabs = ({
 const PeerList = ({
     selected,
     onSelect,
+    searchRef,
 }: {
     selected: string | null;
     onSelect: (fqdn: string) => void;
+    searchRef: RefObject<HTMLInputElement>;
 }) => {
     const { t } = useTranslation();
     const { status } = useStatus();
@@ -261,6 +273,7 @@ const PeerList = ({
         <div className={"overflow-hidden rounded-md border border-nb-gray-900"}>
             <div className={"border-b border-nb-gray-900 px-3"}>
                 <SearchInput
+                    ref={searchRef}
                     placeholder={t("birdDrop.send.search")}
                     aria-label={t("birdDrop.send.search")}
                     iconSize={14}

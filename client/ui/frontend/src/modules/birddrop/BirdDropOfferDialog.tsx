@@ -30,7 +30,7 @@ import {
 } from "@/modules/birddrop/birddropUtils";
 
 const WINDOW_WIDTH = 400;
-const ARMING_MS = 800;
+const ARMING_MS = 500;
 
 const close = () => {
     WindowManager.CloseBirdDropOffer().catch((err: unknown) =>
