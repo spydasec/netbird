@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/netbirdio/netbird/management/internals/modules/cloudaccess/types"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
+	"github.com/netbirdio/netbird/management/internals/modules/permissions/operations"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/shared/management/status"
 )

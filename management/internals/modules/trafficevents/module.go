@@ -15,8 +15,8 @@ import (
 
 	flowproto "github.com/netbirdio/netbird/flow/proto"
 	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
+	"github.com/netbirdio/netbird/management/internals/modules/permissions"
 	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/store"
 )
 

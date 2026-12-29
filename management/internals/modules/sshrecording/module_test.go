@@ -16,11 +16,11 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/netbirdio/netbird/client/ssh/server/recording"
+	"github.com/netbirdio/netbird/management/internals/modules/permissions"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata"
 	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
 	nbcrypt "github.com/netbirdio/netbird/util/crypt"

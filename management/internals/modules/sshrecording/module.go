@@ -21,6 +21,7 @@ import (
 
 	"github.com/netbirdio/netbird/management/internals/modules/groupsetting"
 	"github.com/netbirdio/netbird/management/internals/modules/peertoken"
+	"github.com/netbirdio/netbird/management/internals/modules/permissions"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/crypt"
 	recordergrpc "github.com/netbirdio/netbird/management/internals/modules/sshrecording/grpc"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/live"
@@ -28,7 +29,6 @@ import (
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/metadata/gormstore"
 	"github.com/netbirdio/netbird/management/internals/modules/sshrecording/storage"
 	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/store"
 	recorderproto "github.com/netbirdio/netbird/shared/sshrecording/proto"
 	nbcrypt "github.com/netbirdio/netbird/util/crypt"

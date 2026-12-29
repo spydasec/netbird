@@ -87,10 +87,11 @@ func newConnContainer(log *log.Entry, s *session, peerID messages.PeerID, instan
 	ctx, cancel := context.WithCancelCause(context.Background())
 	msgChan := make(chan Msg, connChannelSize)
 	cn := &Conn{
-		dstID:       peerID,
-		messageChan: msgChan,
-		instanceURL: instanceURL,
-		ctx:         ctx,
+		dstID:        peerID,
+		messageChan:  msgChan,
+		reregistered: make(chan struct{}, 1),
+		instanceURL:  instanceURL,
+		ctx:          ctx,
 	}
 	cc := &connContainer{
 		log:      log,
@@ -129,6 +130,13 @@ func (cc *connContainer) writeMsg(msg Msg) {
 		msg.Free()
 	default:
 		msg.Free()
+	}
+}
+
+func (cc *connContainer) notifyPeerReregistered() {
+	select {
+	case cc.conn.reregistered <- struct{}{}:
+	default:
 	}
 }
 
@@ -563,6 +571,26 @@ func (c *Client) serverInstanceAddress() (string, netip.Addr, error) {
 		return "", netip.Addr{}, fmt.Errorf("relay connection is not established")
 	}
 	return s.instanceURL.String(), connectedIP(s.conn), nil
+}
+
+// closeConnExcept closes the connection to dstPeerID unless it is keep. It
+// reports whether a connection was closed.
+func (c *Client) closeConnExcept(dstPeerID string, keep *Conn) bool {
+	s := c.CurrentSession()
+	if s == nil {
+		return false
+	}
+	peerID := messages.HashID(dstPeerID)
+
+	s.mu.Lock()
+	container, ok := s.conns[peerID]
+	s.mu.Unlock()
+	if !ok || container.conn == keep {
+		return false
+	}
+
+	// closeConn rejects the container if it was replaced in the meantime.
+	return s.closeConn(container, peerID) == nil
 }
 
 func (c *Client) readWithTimeout(ctx context.Context, conn dialer.Conn, buf []byte) (int, error) {

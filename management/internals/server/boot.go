@@ -374,7 +374,7 @@ func (s *BaseServer) GRPCServer() *grpc.Server {
 // ManagementGRPCServer returns the management gRPC service, created once and served by GRPCServer.
 func (s *BaseServer) ManagementGRPCServer() *nbgrpc.Server {
 	return Create(s, func() *nbgrpc.Server {
-		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.OAuthConfigProvider(), s.SessionStore(), s.CloudCredentialsBroker())
+		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.PermissionsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.OAuthConfigProvider(), s.SessionStore(), s.CloudCredentialsBroker())
 		if err != nil {
 			log.Fatalf("failed to create management server: %v", err)
 		}
@@ -476,7 +476,7 @@ func (s *BaseServer) AccessLogDBConn() *db.Conn {
 
 func (s *BaseServer) AccessLogsManager() accesslogs.Manager {
 	return Create(s, func() accesslogs.Manager {
-		accessLogManager := accesslogsmanager.NewManager(accesslogsmanager.NewRepository(s.AccessLogDBConn()), s.Store(), s.PermissionsManager(), s.GeoLocationManager())
+		accessLogManager := accesslogsmanager.NewManager(accesslogsmanager.NewRepository(s.AccessLogDBConn()), s.Store(), s.GeoLocationManager())
 		accessLogManager.StartPeriodicCleanup(
 			context.Background(),
 			s.Config.ReverseProxy.AccessLogRetentionDays,
